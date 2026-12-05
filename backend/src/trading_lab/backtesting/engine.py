@@ -170,7 +170,10 @@ def _run(request, candles, strategy, funding):
                 )
             )
         p = portfolio.position
-        view = PositionView(p.side, p.quantity, p.entry_price) if p else None
+        view = (
+            PositionView(p.side, p.quantity, p.entry_price, p.fees, p.funding, p.entry_time)
+            if p else None
+        )
         intent = strategy.on_bar(
             StrategyContext(
                 time=bar.open_time + interval,

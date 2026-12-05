@@ -53,3 +53,15 @@ __pycache__/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Reproducible outputs and local analysis caches.
+outputs/
+output/
+.chart-data-*/
+.ruff_cache/
+.mypy_cache/
+.mpl_cache/
+.analysis_deps/
+
+# Local duplicate workspace; retain on disk as a backup.
+/bollinger-v2-workspace/
