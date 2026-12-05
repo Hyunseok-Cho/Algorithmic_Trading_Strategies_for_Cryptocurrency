@@ -1,1 +1,23 @@
-# Placeholder for shared defaults. Per-run YAML values override defaults; validate the fully merged configuration.
+# Shared research assumptions; these are illustrative, not exchange fee guarantees.
+# Per-run YAML values override these defaults. Percentages use 0..100; fee rates use 0..1.
+exchange: binance
+timeframe: 1h
+initial_capital: "1000"
+base_currency: USDT
+position_sizing: equity_percent
+allocation_pct: "100"
+direction_mode: long_only
+leverage: 1
+fee_rate_open: "0.0005"
+fee_rate_close: "0.0005"
+slippage_bps: "5"
+warmup_bars: 0
+execution_rule: next_bar_open
+position_mode: one_way
+margin_mode: isolated
+funding_mode: strict
+maintenance_margin_rate: "0.005"
+liquidation_fee_rate: "0.005"
+close_open_position_at_end: true
+stop_loss_pct: null
+take_profit_pct: null
