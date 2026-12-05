@@ -1,7 +1,7 @@
 # Migration development and CI
 
 The root project is a migration scaffold. It does not yet run backtests.
-`backend/` and `backend_dev/` remain unchanged backups and are excluded from root checks and distributions.
+<!-- Migration in progress: do not modify backend/ or backend_dev/. Keep them unchanged until migration is approved. -->
 
 ## Local setup
 
@@ -17,15 +17,15 @@ python -m venv .venv
 .\.venv\Scripts\python.exe tests/packaging/check_install.py
 ```
 
-On Linux, use `.venv/bin/python` instead. Use a separate environment from the legacy backend: both distributions currently use the name `trading-lab`.
-Before repeating a build, remove old files from `dist/`; the installation check expects exactly one wheel.
+On Linux, use `.venv/bin/python` instead. The distribution name is `asfc`, version `0.0.2`. Use the root virtual environment for migration development.
+The installation check selects exactly one wheel matching the current project name and version in `dist/`.
 
 ## Packaging
 
 Install the feature packages from `src/` and the root `guardrails/` package.
 The standalone settings module is also included. No installed CLI command is registered yet.
-Runtime dependencies, CLI behavior, and configuration loading arrive with later migration PRs.
-Source distributions include configuration templates and migration/test sources, but exclude legacy backups and generated results.
+Runtime dependencies are declared now for the planned features. CLI behavior and configuration loading arrive with later migration PRs. A future `asfc` command can be registered separately; the distribution name does not create a command automatically.
+Source distributions include configuration templates and migration/test sources, and exclude generated results.
 
 ## PR checks
 
@@ -33,7 +33,7 @@ Source distributions include configuration templates and migration/test sources,
 
 - Static checks: Ruff lint and formatting for the new structure only.
 - Type checks: strict mypy checks for the new structure only.
-- Package installation (ubuntu-latest / windows-latest): build source and wheel distributions, install the wheel in a fresh virtual environment, and import all feature modules from outside the checkout.
+- Package installation (ubuntu-latest / windows-latest): build source and wheel distributions, install the wheel in a fresh virtual environment, and import all feature modules and runtime dependencies from outside the checkout, verify the distribution version, and run pip check. Both module paths and the environment prefix are resolved before comparison to support Windows short paths.
 
 Current implementation files and component test files are placeholders. Passing these checks verifies the development and packaging foundation, not trading correctness.
 DB integration, YAML validation, CLI smoke tests, component tests, and representative backtest tests will be added alongside their implementations. Placeholder tests are not reported as passing tests.
