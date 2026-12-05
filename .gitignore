@@ -65,3 +65,7 @@ output/
 
 # Local duplicate workspace; retain on disk as a backup.
 /bollinger-v2-workspace/
+
+# Root packaging artifacts.
+/build/
+*.egg-info/

@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trading-lab"
+version = "0.1.0"
+description = "Cryptocurrency backtesting research toolkit (migration in progress)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.2,<2",
+    "mypy>=1.15,<3",
+    "pytest>=8.3,<10",
+    "ruff>=0.9,<1",
+]
+
+# Runtime dependencies and CLI entry points will be added with their implementations.
+[tool.hatch.build.targets.wheel]
+packages = [
+    "src/cli", "src/data", "src/database", "src/engine",
+    "src/indicators", "src/reporting", "src/strategies", "guardrails",
+]
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/settings.py" = "settings.py"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src", "/guardrails", "/config", "/backtest_configs", "/tests",
+    "/migrations", "/report_jobs", "/run_backtest.py", "/docs", "/pyproject.toml", "/README.md",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "."]
+include = ["src/**/*.py", "guardrails/**/*.py", "tests/**/*.py", "migrations/**/*.py", "report_jobs/**/*.py", "run_backtest.py"]
+force-exclude = true
+extend-exclude = ["backend", "backend_dev", "Reports", "frontend", "bollinger-v2-workspace"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src", "guardrails", "tests", "migrations", "report_jobs", "run_backtest.py"]
+mypy_path = ["$MYPY_CONFIG_FILE_DIR/src", "$MYPY_CONFIG_FILE_DIR"]
+explicit_package_bases = true
+strict = true
+warn_unused_configs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --import-mode=importlib"
+markers = [
+    "integration: requires a disposable PostgreSQL database",
+    "network: explicitly accesses an external exchange API",
+]
