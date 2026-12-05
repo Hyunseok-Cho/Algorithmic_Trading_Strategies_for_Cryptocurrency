@@ -32,9 +32,13 @@ ASSUMPTIONS = (
 
 
 def run_engine(request, candles, strategy, funding=()):
-    versions = {"macd": ("v2", "v3"), "rsi_macd": ("v2", "v3", "v4", "v5", "v6")}
+    versions = {
+        "macd": ("v2", "v3"),
+        "rsi_macd": ("v2", "v3", "v4", "v5", "v6"),
+        "bollinger_mr": ("v4", "v5", "v6"),
+    }
     if request.strategy_version not in versions.get(request.strategy_id, ()):
-        raise ValueError("Protective engine supports macd v2-v3 and rsi_macd v2-v6")
+        raise ValueError("Unsupported strategy version for the protective engine")
     if hasattr(strategy, "validate_request"):
         strategy.validate_request(request)
     candles, funding = tuple(candles), tuple(funding)
@@ -64,7 +68,11 @@ def _run(request, candles, strategy, funding):
     pending = None
     funding_index = 0
     warnings = []
-    strategy_label = "MACD" if request.strategy_id == "macd" else "RSI+MACD"
+    strategy_label = {"macd": "MACD", "rsi_macd": "RSI+MACD", "bollinger_mr": "Bollinger"}[
+        request.strategy_id
+    ]
+    short_stop = getattr(strategy, "short_stop_loss_pct", None)
+    long_stop = getattr(strategy, "long_stop_loss_pct", None)
     protective_sl = True
     directional_protection = getattr(strategy, "directional_protection", None)
     has_target = directional_protection is not None or request.strategy_version == "v3" or (
@@ -76,6 +84,16 @@ def _run(request, candles, strategy, funding):
     def protective_exit(portfolio, bar, *, opening_only=False):
         if portfolio.position is None:
             return None
+        if long_stop is not None:
+            return protective_stop_exit(
+                portfolio, bar, opening_only=opening_only, stop_loss_pct=long_stop
+            )
+        if short_stop is not None:
+            if portfolio.position.side == "long":
+                return None if opening_only else risk_exit(portfolio, bar)
+            return protective_stop_exit(
+                portfolio, bar, opening_only=opening_only, stop_loss_pct=short_stop
+            )
         settings = (
             directional_protection[portfolio.position.side]
             if directional_protection is not None else {}
@@ -195,7 +213,10 @@ def _run(request, candles, strategy, funding):
                 )
             )
         p = portfolio.position
-        view = PositionView(p.side, p.quantity, p.entry_price) if p else None
+        view = (
+            PositionView(p.side, p.quantity, p.entry_price, p.fees, p.funding, p.entry_time)
+            if p else None
+        )
         intent = strategy.on_bar(
             StrategyContext(
                 time=bar.open_time + interval,
@@ -217,10 +238,10 @@ def _run(request, candles, strategy, funding):
     if protective_sl:
         reentry = (
             "After SL or TP, a closed bar outside the affected RSI entry zone resets same-side entries."
-            if request.strategy_version == "v4"
+            if request.strategy_id == "rsi_macd" and request.strategy_version == "v4"
             else "No re-entry lock."
         )
-        if request.strategy_version in ("v5", "v6"):
+        if request.strategy_id == "rsi_macd" and request.strategy_version in ("v5", "v6"):
             mode = strategy.parameters["reentry_lock"]
             reentry = (
                 f"Re-entry lock: {mode}. A closed bar outside the affected RSI entry zone "
@@ -234,13 +255,32 @@ def _run(request, candles, strategy, funding):
             "Protective intrabar: nearest adverse SL/liquidation barrier first under a continuous-price assumption; ties liquidate.",
             "OHLC does not reveal intrabar jumps; stops are not guaranteed at their trigger prices.",
         )
+        if request.strategy_id == "bollinger_mr":
+            assumptions = tuple(
+                item.replace(
+                    "No re-entry lock.",
+                    f"After a long SL, skip {strategy.long_skip_signals} eligible flat-state long signals."
+                    if long_stop is not None else
+                    f"After a short SL, skip {strategy.short_skip_signals} eligible flat-state short signals."
+                )
+                for item in assumptions
+            )
         if has_target:
             assumptions += (
                 f"{strategy_label} {request.strategy_version} adds fixed TP; favorable opening gaps fill at open before queued signals.",
                 "If both favorable and adverse levels are touched intrabar, the adverse SL/liquidation exit wins.",
                 "TP is a market-trigger approximation; fees and adverse slippage apply.",
             )
-        if request.strategy_version == "v6":
+        if short_stop is not None:
+            assumptions += (
+                "Entry-fill-price stop and protective gap priority apply to shorts only.",
+                "Longs retain the original liquidation and signal execution policy.",
+            )
+        if long_stop is not None:
+            assumptions += ("Entry-fill-price protective stop applies to long positions.",)
+        if request.strategy_version == "v6" or (
+            request.strategy_id == "bollinger_mr" and request.strategy_version == "v5"
+        ):
             assumptions += (
                 "Entry budget is fee-adjusted to match the 1x entry notional per unit of available cash.",
             )

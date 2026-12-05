@@ -15,7 +15,6 @@ if __package__ in (None, ""):
 from sqlalchemy.exc import SQLAlchemyError
 from trading_lab.application.backtest_service import BacktestService
 from trading_lab.config import Settings
-from trading_lab.domain.enums import MarketType
 from trading_lab.domain.exceptions import TradingLabError
 from trading_lab.infrastructure.database.engine import build_engine, build_session_factory
 from trading_lab.infrastructure.database.unit_of_work import data_unit_factory
@@ -24,6 +23,12 @@ from trading_lab.interfaces.cli import load_request
 from backend_dev.backtesting.service import run_backtest as run_v2
 from backend_dev.reporting.service import ReportService, parameter_label
 from backend_dev.strategies.bollinger_mr.v1 import UserStrategy as BollingerV1
+from backend_dev.strategies.bollinger_mr.v2 import UserStrategy as BollingerV2
+from backend_dev.strategies.bollinger_mr.v3 import UserStrategy as BollingerV3
+from backend_dev.strategies.bollinger_mr.v4 import UserStrategy as BollingerV4
+from backend_dev.strategies.bollinger_mr.v5 import UserStrategy as BollingerV5
+from backend_dev.strategies.bollinger_mr.v6 import UserStrategy as BollingerV6
+from backend_dev.strategies.donchian.v1 import UserStrategy as DonchianV1
 from backend_dev.strategies.macd.v1 import UserStrategy as MACDv1
 from backend_dev.strategies.macd.v2 import UserStrategy as MACDv2
 from backend_dev.strategies.macd.v3 import UserStrategy as MACDv3
@@ -33,7 +38,6 @@ from backend_dev.strategies.rsi_macd.v3 import UserStrategy as CombinedV3
 from backend_dev.strategies.rsi_macd.v4 import UserStrategy as CombinedV4
 from backend_dev.strategies.rsi_macd.v5 import UserStrategy as CombinedV5
 from backend_dev.strategies.rsi_macd.v6 import UserStrategy as CombinedV6
-from backend_dev.strategies.rsi_macd.v6 import matched_allocation_pct
 
 DEV_DIR = Path(__file__).resolve().parent
 
@@ -70,11 +74,17 @@ def main(argv=None):
         strategy_class = combined[request.strategy_version]
     elif request.strategy_id == "macd" and request.strategy_version in ("v1", "v2", "v3"):
         strategy_class = {"v1": MACDv1, "v2": MACDv2, "v3": MACDv3}[request.strategy_version]
-    elif request.strategy_id == "bollinger_mr" and request.strategy_version == "v1":
-        strategy_class = BollingerV1
+    elif request.strategy_id == "bollinger_mr" and request.strategy_version in ("v1", "v2", "v3", "v4", "v5", "v6"):
+        strategy_class = {
+            "v1": BollingerV1, "v2": BollingerV2, "v3": BollingerV3, "v4": BollingerV4,
+            "v5": BollingerV5,
+            "v6": BollingerV6,
+        }[request.strategy_version]
+    elif request.strategy_id == "donchian" and request.strategy_version == "v1":
+        strategy_class = DonchianV1
     else:
         raise ValueError(
-            "Supported development strategies: macd/v1-v3, rsi_macd/v1-v6, bollinger_mr/v1"
+            "Supported development strategies: macd/v1-v3, rsi_macd/v1-v6, bollinger_mr/v1-v6, donchian/v1"
         )
     if args.exit_middle:
         if strategy_class is not BollingerV1:
@@ -88,10 +98,8 @@ def main(argv=None):
             }
         )
     strategy = strategy_class(**request.strategy_parameters)
-    if strategy_class is CombinedV6:
+    if strategy_class in (CombinedV6, BollingerV5, BollingerV6):
         request = strategy.effective_request(request)
-    elif strategy_class is BollingerV1 and request.market_type is MarketType.PERPETUAL:
-        request = request.model_copy(update={"allocation_pct": matched_allocation_pct(request)})
     strategy.validate_request(request)
     if args.check:
         print(
@@ -113,7 +121,10 @@ def main(argv=None):
         sessions = build_session_factory(engine)
         # No run store: existing DB is queried, but run/trade tables are not written.
         units = data_unit_factory(sessions)
-        if request.strategy_version == "v1":
+        if request.strategy_version == "v1" or (
+            isinstance(strategy, BollingerV2)
+            and not isinstance(strategy, (BollingerV4, BollingerV6))
+        ):
             result = BacktestService(units).run(request, strategy=strategy)
         else:
             result = run_v2(request, strategy, units)
@@ -128,8 +139,29 @@ def main(argv=None):
             }
         }
     )
+    if isinstance(strategy, BollingerV2):
+        result.summary.update(
+            deferred_center_signals=strategy.deferred_signals,
+            trades_with_deferred_exit=len(strategy.deferred_entries),
+            deferred_trades_closed_profitable=sum(
+                trade.entry_time in strategy.deferred_entries and trade.net_pnl > 0
+                for trade in result.trades
+            ),
+        )
+    if isinstance(strategy, BollingerV4):
+        result.summary.update(
+            skipped_short_signals=strategy.skipped_short_signals,
+            short_stop_events=strategy.short_stop_events,
+            remaining_short_skips=strategy.remaining_short_skips,
+        )
     reports = ReportService(DEV_DIR / "reports")
-    if strategy_class is BollingerV1:
+    if isinstance(strategy, BollingerV6):
+        result.summary.update(
+            skipped_long_signals=strategy.skipped_long_signals,
+            long_stop_events=strategy.long_stop_events,
+            remaining_long_skips=strategy.remaining_long_skips,
+        )
+    if isinstance(strategy, BollingerV1):
         destination = reports.export(result, signal_bands=strategy.signal_bands)
     else:
         destination = reports.export(result)

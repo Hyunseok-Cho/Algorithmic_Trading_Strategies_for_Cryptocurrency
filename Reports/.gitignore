@@ -1,0 +1,17 @@
+.analysis_deps/
+.mpl_cache/
+__pycache__/
+
+# Generated analysis and presentation artifacts. Keep report source scripts.
+build/
+*.csv
+*.tsv
+*.json
+*.xlsx
+*.html
+*.pptx
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.svg

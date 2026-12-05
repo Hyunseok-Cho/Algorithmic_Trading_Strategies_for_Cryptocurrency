@@ -133,8 +133,9 @@ def intact(record):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--strategy", choices=("macd", "rsi_macd", "bollinger_mr"), default="macd")
-    parser.add_argument("--version", choices=("v1", "v2", "v3"), default="v3")
+    parser.add_argument("--strategy", choices=("macd", "rsi_macd", "bollinger_mr", "donchian"), default="macd")
+    parser.add_argument("--version", choices=("v1", "v2", "v3", "v4", "v5", "v6"), default="v3")
+    parser.add_argument("--batch-label", choices=("allocation100",))
     parser.add_argument("--exit-middle", choices=("dynamic", "fixed"), help="Bollinger v1 override")
     parser.add_argument("--rerun", action="store_true")
     args = parser.parse_args(argv)
@@ -148,7 +149,8 @@ def main(argv=None):
         key=lambda job: (
             job[1].market_type.value != "spot",
             job[1].leverage,
-            job[1].stop_loss_pct or 0,
+            job[1].stop_loss_pct
+            or Decimal(str(job[1].strategy_parameters.get("short_stop_loss_pct", 0))),
         )
     )
     if not jobs:
@@ -158,6 +160,8 @@ def main(argv=None):
     batch_name = f"{args.strategy}_{args.version}"
     if args.exit_middle:
         batch_name += f"_{args.exit_middle}"
+    if args.batch_label:
+        batch_name += f"_{args.batch_label}"
     directory = DEV_DIR / "reports/batches" / batch_name
     directory.mkdir(parents=True, exist_ok=True)
     state = directory / "state.json"
@@ -181,7 +185,9 @@ def main(argv=None):
             market=req.market_type.value,
             direction=req.direction_mode.value,
             leverage=str(req.leverage),
-            sl=str(req.stop_loss_pct) if req.stop_loss_pct is not None else None,
+            sl=req.strategy_parameters.get("short_stop_loss_pct",
+                req.strategy_parameters.get("long_stop_loss_pct"))
+            if req.stop_loss_pct is None else str(req.stop_loss_pct),
             tp=str(req.take_profit_pct) if req.take_profit_pct is not None else None,
         )
         records[key] = record

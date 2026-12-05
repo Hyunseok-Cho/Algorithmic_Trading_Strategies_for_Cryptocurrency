@@ -49,8 +49,9 @@ def run_backtest(request, strategy, units):
     portfolio, curve, assumptions, warnings = run_engine(request, candles, strategy, funding)
     summary, daily = calculate_metrics(request, portfolio, curve, candles)
     revision, source_hash = code_identity(strategy)
-    if request.strategy_id == "rsi_macd":
-        model_version = f"rsi-macd-dev-{request.strategy_version}-protective-1"
+    if request.strategy_id in ("rsi_macd", "bollinger_mr"):
+        strategy_label = request.strategy_id.replace("_", "-")
+        model_version = f"{strategy_label}-dev-{request.strategy_version}-protective-1"
     else:
         model_version = (
             DEV_V3_MODEL_VERSION if request.strategy_version == "v3" else DEV_MODEL_VERSION

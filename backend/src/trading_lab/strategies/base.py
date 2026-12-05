@@ -51,6 +51,9 @@ class PositionView:
     side: str
     quantity: Decimal
     entry_price: Decimal
+    fees: Decimal = Decimal(0)
+    funding: Decimal = Decimal(0)
+    entry_time: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

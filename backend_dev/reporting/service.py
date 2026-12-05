@@ -51,6 +51,17 @@ def report_name(result):
     request = result.request
     start = request.start_time.astimezone(UTC)
     end = request.end_time.astimezone(UTC)
+    if request.strategy_id == "bollinger_mr" and request.strategy_version == "v6":
+        stop = parameter_label(request.strategy_parameters.get("long_stop_loss_pct", 8))
+        skips = request.strategy_parameters.get("long_skip_signals", 2)
+        return f"{start:%Y-%m-%dT%H%MZ}-{end:%Y-%m-%dT%H%MZ}-LongSL{stop}-Skip{skips}"
+    if request.strategy_id == "bollinger_mr" and request.strategy_parameters.get("short_exit_at_middle"):
+        return f"{start:%Y-%m-%dT%H%MZ}-{end:%Y-%m-%dT%H%MZ}-ShortMiddleExit"
+    if request.strategy_id == "bollinger_mr" and request.strategy_version in ("v4", "v5"):
+        stop = parameter_label(request.strategy_parameters["short_stop_loss_pct"])
+        skips = request.strategy_parameters.get("short_skip_signals", 0)
+        suffix = f"-Skip{skips}" if skips else ""
+        return f"{start:%Y-%m-%dT%H%MZ}-{end:%Y-%m-%dT%H%MZ}-ShortSL{stop}{suffix}"
     if (
         request.strategy_id == "bollinger_mr"
         and request.strategy_parameters.get("exit_middle") == "fixed"

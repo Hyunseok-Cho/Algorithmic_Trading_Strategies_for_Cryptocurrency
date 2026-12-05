@@ -36,8 +36,8 @@ class UserStrategy:
         self._entry_middle = None
 
     def validate_request(self, request):
-        if request.strategy_id != "bollinger_mr" or request.strategy_version != "v1":
-            raise ValueError("Bollinger mean reversion requires bollinger_mr/v1")
+        if request.strategy_id != "bollinger_mr" or request.strategy_version != self.strategy_version:
+            raise ValueError(f"Bollinger mean reversion requires bollinger_mr/{self.strategy_version}")
         if request.stop_loss_pct is not None or request.take_profit_pct is not None:
             raise ValueError("Bollinger v1 requires TP/SL to be null")
         if request.warmup_bars < self.required_warmup_bars:
@@ -56,7 +56,7 @@ class UserStrategy:
                 if context.position.side == "long"
                 else close <= target
             )
-            if not reached_middle:
+            if not reached_middle or not self._allow_center_exit(context, close):
                 return None
             intent = OrderIntent(SignalAction.CLOSE)
         else:
@@ -65,6 +65,9 @@ class UserStrategy:
         if intent is not None:
             self.signal_bands[context.time] = current
         return intent
+
+    def _allow_center_exit(self, context, close):
+        return True
 
     def _entry(self, closes, current, mode):
         if current.lower == current.upper or current.lower < closes[-1] < current.upper:
