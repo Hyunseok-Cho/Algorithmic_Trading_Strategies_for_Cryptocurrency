@@ -36,6 +36,10 @@ ASSUMPTIONS = (
     "Account settlement uses 12 decimal places; working precision is 50 digits with half-even rounding.",
     "Fractional quantity is permitted; exchange tick, lot-size and minimum-order rules are not modeled.",
     "Drawdown is measured at stored candle-close equity points, not intrabar equity extremes.",
+    "Volatility and Sharpe use hourly simple account returns, sample standard deviation (ddof=1), and 8760 periods/year; square-root annualization assumes uncorrelated returns.",
+    "The effective annual risk-free benchmark defaults to zero and is converted geometrically to an hourly rate; it does not accrue interest to cash.",
+    "Market exposure measures modeled time with any position, including partial positions; intrabar exit times use the engine candle-end approximation.",
+    "Trade R equals net PnL divided by original-quantity price loss to the initial SL, excluding costs from the risk denominator; absent SL produces null R.",
 )
 
 
@@ -234,6 +238,10 @@ def _run(
         )
     )
     points = tuple(curve)
+    if any(point.equity <= 0 for point in points[:-1]):
+        warnings.append(
+            "Volatility and Sharpe are undefined because an hourly return starts from zero equity."
+        )
     return BacktestResult(
         config=config,
         summary=calculate_metrics(portfolio, points),

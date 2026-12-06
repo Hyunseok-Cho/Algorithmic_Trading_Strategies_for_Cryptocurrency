@@ -65,7 +65,7 @@ All engine arithmetic uses a local 50-digit, half-even Decimal context. Cash set
 
 `BacktestResult` contains validated config, fills, completed trades, candle-close equity points, an optional open-position snapshot, assumptions, warnings, and basic performance metrics. Trade details include fees, funding, raw/capped PnL, duration, and exit reason. Summary metrics include ending equity, return, realized/unrealized PnL, fees/funding, drawdown, trade/fill counts, win rate, and profit factor.
 
-Drawdown uses recorded close-equity points, not intrabar extremes. Win rate is undefined with no closed trades; profit factor is undefined with no losing trades and is returned as null instead of infinity. Unclosed positions are marked to market without assuming future exit fees. Broader statistics and report files belong to subsequent reporting work. JSON serialization is supported now, but the engine does not write files automatically.
+Drawdown uses recorded close-equity points, not intrabar extremes. Win rate is undefined with no closed trades; profit factor is undefined with no losing trades and is returned as null instead of infinity. Unclosed positions are marked to market without assuming future exit fees. Annualized account volatility, Sharpe, time exposure, liquidation frequency, and per-trade initial risk/R are now included; see [risk-metrics.md](risk-metrics.md) for formulas, units, and null cases. Broader statistics and report files belong to subsequent reporting work. JSON serialization is supported now, but the engine does not write files automatically.
 
 ## Validation and CI
 

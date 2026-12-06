@@ -3,7 +3,7 @@
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     AwareDatetime,
@@ -79,6 +79,8 @@ class BacktestConfig(Record):
     funding_schedule_source: str | None = None
     maintenance_margin_rate: FeeRate = Decimal("0.005")
     liquidation_fee_rate: FeeRate = Decimal("0.005")
+    # Effective annual fraction, e.g. "0.03" for 3%; reporting benchmark only.
+    risk_free_rate_annual: Annotated[Decimal, Field(gt=-1, allow_inf_nan=False)] = Decimal(0)
     close_open_position_at_end: StrictBool = True
     stop_loss_pct: RiskPercent | None = None
     take_profit_pct: RiskPercent | None = None
@@ -199,6 +201,10 @@ class Trade(Record):
     duration_seconds: float
     exit_reason: str
     liquidated: bool
+    initial_stop_price: PositiveAmount | None
+    initial_risk_amount: PositiveAmount | None
+    initial_risk_equity_pct: NonNegativeAmount | None
+    r_multiple: FiniteDecimal | None
 
 
 class Fill(Record):
@@ -243,6 +249,12 @@ class Performance(Record):
     order_count: NonNegativeInt
     win_rate_pct: FiniteDecimal | None
     profit_factor: NonNegativeAmount | None
+    volatility_annual_pct: NonNegativeAmount | None
+    sharpe_ratio: FiniteDecimal | None
+    market_exposure_pct: Annotated[Decimal, Field(ge=0, le=100, allow_inf_nan=False)]
+    liquidation_count: NonNegativeInt
+    liquidation_rate_pct: Annotated[Decimal, Field(ge=0, le=100, allow_inf_nan=False)] | None
+    periods_per_year: NonNegativeInt
 
 
 class BacktestResult(Record):

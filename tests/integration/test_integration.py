@@ -45,6 +45,11 @@ def test_one_month_yaml_rsi_run_and_result_snapshot(tmp_path: Path) -> None:
     assert result.equity_curve[-1].time == config.end_time
     assert result.summary.trade_count > 0 and result.summary.total_fees > 0
     assert result.open_position is None
+    assert result.summary.volatility_annual_pct is not None
+    assert result.summary.sharpe_ratio is not None
+    assert 0 < result.summary.market_exposure_pct <= 100
+    assert result.summary.liquidation_rate_pct == 0
+    assert all(t.r_multiple is None and t.initial_risk_amount is None for t in result.trades)
     assert abs(result.summary.settlement_residual) <= Decimal("1e-10")
     assert abs(
         sum((t.net_pnl for t in result.trades), Decimal(0)) - result.summary.net_pnl

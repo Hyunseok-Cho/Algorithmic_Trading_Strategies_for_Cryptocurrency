@@ -35,6 +35,10 @@ Precedence is shared defaults followed by run overrides, then full validation. N
 
 Pydantic models reject extra fields and field reassignment. Nested strategy parameter dictionaries are not deeply immutable: callers should not mutate validated input. Constrained type aliases enforce validation only when used through a Pydantic model or `TypeAdapter`.
 
+## Risk reporting benchmark
+
+`risk_free_rate_annual` is an effective annual fraction (default `0`), e.g. `"0.03"` for 3%. It changes the Sharpe reporting benchmark but does not accrue cash interest. See [risk-metrics.md](risk-metrics.md) for annualization and all risk-statistic definitions.
+
 ## Runtime settings
 
 Runtime settings are separate from trading assumptions. `ASFC_OUTPUTS_DIR` (default `outputs`) and `ASFC_LOG_LEVEL` (default `INFO`) are read when `RuntimeSettings` is constructed. Output paths are resolved without creating directories. No dotenv file is automatically loaded; database credentials are managed separately by `DatabaseSettings` using `ASFC_DB_*`; see [data-database.md](data-database.md).

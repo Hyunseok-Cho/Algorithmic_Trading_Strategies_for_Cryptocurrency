@@ -19,6 +19,9 @@ class Position:
     original_margin: Decimal
     margin: Decimal
     fees: Decimal
+    entry_equity: Decimal
+    initial_stop_price: Decimal | None
+    initial_risk_amount: Decimal | None
     funding: Decimal = Decimal(0)
     gross_pnl: Decimal = Decimal(0)
     raw_price_pnl: Decimal = Decimal(0)
@@ -80,8 +83,28 @@ class Portfolio:
         if notional <= 0 or margin <= 0 or margin + fee > self.cash:
             return
         quantity = notional / price
+        entry_equity = self.cash
+        stop_pct = request.stop_loss_pct
+        stop_price = (
+            None
+            if stop_pct is None
+            else price * (1 + (-1 if side is PositionSide.LONG else 1) * stop_pct / 100)
+        )
+        risk_amount = None if stop_pct is None else quantity * price * stop_pct / 100
         self.cash = money(self.cash - margin - fee)
-        self.position = Position(side, timestamp, price, quantity, quantity, margin, margin, fee)
+        self.position = Position(
+            side,
+            timestamp,
+            price,
+            quantity,
+            quantity,
+            margin,
+            margin,
+            fee,
+            entry_equity,
+            stop_price,
+            risk_amount,
+        )
         self.total_fees += fee
         self.order_count += 1
         self.fills.append(
@@ -184,6 +207,14 @@ class Portfolio:
                     duration_seconds=(timestamp - p.entry_time).total_seconds(),
                     exit_reason=reason,
                     liquidated=p.liquidated,
+                    initial_stop_price=p.initial_stop_price,
+                    initial_risk_amount=p.initial_risk_amount,
+                    initial_risk_equity_pct=None
+                    if p.initial_risk_amount is None
+                    else p.initial_risk_amount / p.entry_equity * 100,
+                    r_multiple=None
+                    if p.initial_risk_amount is None
+                    else net / p.initial_risk_amount,
                 )
             )
             self.position = None
