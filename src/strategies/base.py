@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Protocol, overload, runtime_checkable
 
 from guardrails.enums import DirectionMode, PositionSide, SignalAction
-from guardrails.models import BacktestConfig, Candle
+from guardrails.models import BacktestConfig, Candle, Record, StrategyDiagnostics
 
 
 class History(Sequence[Candle]):
@@ -105,3 +105,14 @@ class RiskExitListener(Protocol):
 @runtime_checkable
 class ConfigTransformer(Protocol):
     def effective_config(self, config: BacktestConfig) -> BacktestConfig: ...
+
+
+@runtime_checkable
+class ParameterizedStrategy(Protocol):
+    @property
+    def parameters(self) -> Record: ...
+
+
+@runtime_checkable
+class DiagnosticsProvider(Protocol):
+    def diagnostics(self) -> StrategyDiagnostics: ...

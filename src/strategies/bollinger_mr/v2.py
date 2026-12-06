@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Literal
 
 from guardrails.enums import PositionSide
-from guardrails.models import BacktestConfig
+from guardrails.models import BacktestConfig, StrategyDiagnostics
 from strategies.base import StrategyContext
 from strategies.bollinger_mr.v1 import BollingerParameters, BollingerV1
 
@@ -27,6 +27,19 @@ class BollingerV2(BollingerV1):
     def validate_config(self, config: BacktestConfig) -> None:
         super().validate_config(config)
         self._config = config
+
+    def diagnostics(self) -> StrategyDiagnostics:
+        previous = super().diagnostics()
+        return previous.model_copy(
+            update={
+                "counters": previous.counters
+                | {
+                    "deferred_center_signals": self.deferred_signals,
+                    "trades_with_deferred_exit": len(self.deferred_entries),
+                },
+                "deferred_entry_times": tuple(sorted(self.deferred_entries)),
+            }
+        )
 
     def _allow_center_exit(self, context: StrategyContext, close: Decimal) -> bool:
         # Import at evaluation time to avoid an engine -> registry -> strategy cycle.

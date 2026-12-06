@@ -53,4 +53,6 @@ Partial closes retain the original risk denominator and aggregate into one compl
 
 ## Tests
 
-`tests/engine/test_risk_metrics.py` contains hand-derived mean/variance references, geometric benchmark conversion, zero/insufficient equity cases, fixed time exposure, liquidation counts, and long/short/partial-trade initial-risk checks. The existing Engine and RSI v1 CI job automatically includes these tests. The representative one-month RSI test continues to verify JSON roundtrip with the new fields.
+`tests/engine/test_risk_metrics.py` contains hand-derived mean/variance references, geometric benchmark conversion, zero/insufficient equity cases, fixed time exposure, liquidation counts, and long/short/partial-trade initial-risk checks. The Engine and strategies CI jobs automatically includes these tests. The representative one-month RSI test continues to verify JSON roundtrip with the new fields.
+
+Report-level Sortino, Calmar, daily aggregation and legacy statistics are documented in [reporting.md](reporting.md).

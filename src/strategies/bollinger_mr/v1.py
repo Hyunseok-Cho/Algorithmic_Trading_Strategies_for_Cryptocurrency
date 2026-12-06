@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from guardrails.enums import DirectionMode, PositionSide, SignalAction, StrategyId
-from guardrails.models import Record
+from guardrails.models import BandSnapshot, Record, StrategyDiagnostics
 from guardrails.types import PositiveAmount
 from indicators.bollinger import Bands, bollinger_bands
 from strategies.base import OrderIntent, StrategyContext
@@ -64,6 +64,14 @@ class BollingerV1(StatefulStrategy):
 
     def _allow_center_exit(self, context: StrategyContext, close: Decimal) -> bool:
         return True
+
+    def diagnostics(self) -> StrategyDiagnostics:
+        return StrategyDiagnostics(
+            signal_bands=tuple(
+                BandSnapshot(time=time, middle=bands.middle, lower=bands.lower, upper=bands.upper)
+                for time, bands in sorted(self.signal_bands.items())
+            )
+        )
 
     def _entry(
         self, closes: tuple[Decimal, ...], current: Bands, mode: DirectionMode

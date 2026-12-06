@@ -208,6 +208,8 @@ class Trade(Record):
 
 
 class Fill(Record):
+    fill_number: Annotated[int, Field(gt=0)]
+    trade_number: Annotated[int, Field(gt=0)]
     time: AwareDatetime
     side: Literal["buy", "sell"]
     price: PositiveAmount
@@ -225,6 +227,7 @@ class EquityPoint(Record):
 
 
 class PositionSnapshot(Record):
+    trade_number: Annotated[int, Field(gt=0)]
     side: PositionSide
     entry_time: AwareDatetime
     entry_price: PositiveAmount
@@ -257,7 +260,22 @@ class Performance(Record):
     periods_per_year: NonNegativeInt
 
 
+class BandSnapshot(Record):
+    time: AwareDatetime
+    middle: FiniteDecimal
+    lower: FiniteDecimal
+    upper: FiniteDecimal
+
+
+class StrategyDiagnostics(Record):
+    counters: dict[str, NonNegativeInt] = Field(default_factory=dict)
+    signal_bands: tuple[BandSnapshot, ...] = ()
+    deferred_entry_times: tuple[AwareDatetime, ...] = ()
+
+
 class BacktestResult(Record):
+    data_sha256: str
+    strategy_implementation: str
     config: BacktestConfig
     summary: Performance
     trades: tuple[Trade, ...]
@@ -266,3 +284,5 @@ class BacktestResult(Record):
     open_position: PositionSnapshot | None
     assumptions: tuple[str, ...]
     warnings: tuple[str, ...]
+    strategy_effective_parameters: dict[str, JsonValue] = Field(default_factory=dict)
+    strategy_diagnostics: StrategyDiagnostics = Field(default_factory=StrategyDiagnostics)
