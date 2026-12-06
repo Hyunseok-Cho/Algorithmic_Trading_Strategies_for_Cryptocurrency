@@ -58,6 +58,7 @@ def main() -> None:
         "pydantic",
         "pydantic_settings",
         "yaml",
+        "dotenv",
         "sqlalchemy",
         "typer",
     ]
@@ -109,6 +110,25 @@ def verify_installation(payload: str) -> None:
     distribution = settings["name"]
     if not isinstance(distribution, str) or version(distribution) != settings["version"]:
         raise RuntimeError("Installed distribution version does not match pyproject.toml")
+    from importlib.resources import files
+
+    from settings import load_config
+    from strategies.registry import create_strategy
+
+    defaults = files("cli").joinpath("defaults.yaml")
+    if not defaults.is_file():
+        raise RuntimeError("Installed CLI defaults are missing")
+    example = Path.cwd() / "installed-example.yaml"
+    example.write_text(
+        "market_type: spot\nsymbol: BTC/USDT\nstart_time: '2024-01-01T00:00:00Z'\nend_time: '2024-01-02T00:00:00Z'\nstrategy_id: rsi\nwarmup_bars: 14\n",
+        encoding="utf-8",
+    )
+    create_strategy(load_config(example, defaults_path=Path(str(defaults))))
+    subprocess.run(
+        [sys.executable, "-I", "-m", "cli", "--config", str(example), "--check"], check=True
+    )
+    script = Path(sys.executable).parent / ("asfc.exe" if sys.platform == "win32" else "asfc")
+    subprocess.run([str(script), "--config", str(example), "--check"], check=True)
     print(
         f"Clean installation verified: {len(modules)} project modules, "
         f"{len(dependencies)} dependency imports, distribution {distribution}"
