@@ -1,1 +1,1 @@
-# Package placeholder for strategies. Define public interfaces during implementation.
+"""Typed strategy contracts and explicit version registry."""

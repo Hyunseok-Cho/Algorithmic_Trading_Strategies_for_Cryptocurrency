@@ -117,8 +117,12 @@ jobs:
       - run: python -m pytest tests/indicators
 
   engine-rsi:
-    name: Engine and RSI v1
-    runs-on: ubuntu-latest
+    name: Engine and strategies (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

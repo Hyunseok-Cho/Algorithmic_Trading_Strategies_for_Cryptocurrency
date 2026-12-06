@@ -26,7 +26,7 @@ def candles(prices: list[int], *, opens: list[int] | None = None) -> list[Candle
 
 
 def config(count: int, **changes: Any) -> BacktestConfig:
-    # MACD is only an identity label for test-only signals, not a migrated strategy.
+    # Scripted engine tests use MACD as an identity label and provide their own strategy.
     return BacktestConfig.model_validate(
         dict(
             market_type="spot",

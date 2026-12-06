@@ -87,10 +87,8 @@ def test_invalid_rsi_parameters(changes: dict[str, Any]) -> None:
         RSIParameters.model_validate(changes)
 
 
-def test_registry_exposes_only_migrated_strategy() -> None:
+def test_registry_exposes_rsi_v1() -> None:
     assert isinstance(create_strategy(config(4, strategy_id="rsi")), RSIv1)
-    with pytest.raises(ValueError, match="not migrated"):
-        create_strategy(config(4))
 
 
 @pytest.mark.parametrize("changes", [{"stop_loss_pct": 2}, {"take_profit_pct": 4}])

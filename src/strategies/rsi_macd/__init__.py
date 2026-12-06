@@ -1,1 +1,1 @@
-# Package placeholder for strategies / rsi_macd. Define public interfaces during implementation.
+"""MACD-filtered RSI strategies V1 through V6."""

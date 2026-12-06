@@ -1,1 +1,1 @@
-# Package placeholder for strategies / macd. Define public interfaces during implementation.
+"""MACD histogram-crossing strategies V1 through V3."""

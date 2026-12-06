@@ -7,6 +7,7 @@ from decimal import ROUND_DOWN, Decimal
 from engine.accounting import MONEY_QUANTUM, money, price_pnl
 from guardrails.enums import MarketType, PositionSide
 from guardrails.models import BacktestConfig, Fill, Trade
+from strategies.base import Protection
 
 
 @dataclass
@@ -22,6 +23,7 @@ class Position:
     entry_equity: Decimal
     initial_stop_price: Decimal | None
     initial_risk_amount: Decimal | None
+    take_profit_price: Decimal | None = None
     funding: Decimal = Decimal(0)
     gross_pnl: Decimal = Decimal(0)
     raw_price_pnl: Decimal = Decimal(0)
@@ -56,7 +58,14 @@ class Portfolio:
             return money(self.cash + p.quantity * price)
         return money(self.cash + max(Decimal(0), p.margin + self.unrealized(price)))
 
-    def open(self, side: PositionSide, price: Decimal, timestamp: datetime) -> None:
+    def open(
+        self,
+        side: PositionSide,
+        price: Decimal,
+        timestamp: datetime,
+        *,
+        protection: Protection | None = None,
+    ) -> None:
         if not isinstance(side, PositionSide) or (
             self.request.market_type is MarketType.SPOT and side is PositionSide.SHORT
         ):
@@ -84,7 +93,12 @@ class Portfolio:
             return
         quantity = notional / price
         entry_equity = self.cash
-        stop_pct = request.stop_loss_pct
+        protection = (
+            protection
+            if protection is not None
+            else Protection(request.stop_loss_pct, request.take_profit_pct)
+        )
+        stop_pct = protection.stop_loss_pct
         stop_price = (
             None
             if stop_pct is None
@@ -104,6 +118,10 @@ class Portfolio:
             entry_equity,
             stop_price,
             risk_amount,
+            take_profit_price=None
+            if protection.take_profit_pct is None
+            else price
+            * (1 + (1 if side is PositionSide.LONG else -1) * protection.take_profit_pct / 100),
         )
         self.total_fees += fee
         self.order_count += 1

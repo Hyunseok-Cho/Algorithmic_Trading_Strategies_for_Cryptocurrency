@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Protocol, overload
+from typing import Protocol, overload, runtime_checkable
 
 from guardrails.enums import DirectionMode, PositionSide, SignalAction
 from guardrails.models import BacktestConfig, Candle
@@ -57,6 +57,8 @@ class PositionView:
     quantity: Decimal
     entry_price: Decimal
     entry_time: datetime
+    fees: Decimal = Decimal(0)
+    funding: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,3 +77,31 @@ class Strategy(Protocol):
 
     def validate_config(self, config: BacktestConfig) -> None: ...
     def on_bar(self, context: StrategyContext) -> OrderIntent | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Protection:
+    stop_loss_pct: Decimal | None = None
+    take_profit_pct: Decimal | None = None
+
+    def __post_init__(self) -> None:
+        for value in (self.stop_loss_pct, self.take_profit_pct):
+            if value is not None and (
+                not isinstance(value, Decimal) or not value.is_finite() or not 0 < value < 100
+            ):
+                raise ValueError("Protection percentages must be finite Decimals in (0, 100)")
+
+
+@runtime_checkable
+class ProtectionProvider(Protocol):
+    def protection_for(self, side: PositionSide, config: BacktestConfig) -> Protection: ...
+
+
+@runtime_checkable
+class RiskExitListener(Protocol):
+    def on_risk_exit(self, side: PositionSide, reason: str) -> None: ...
+
+
+@runtime_checkable
+class ConfigTransformer(Protocol):
+    def effective_config(self, config: BacktestConfig) -> BacktestConfig: ...

@@ -59,7 +59,7 @@ class BacktestConfig(Record):
     end_time: AwareDatetime
     strategy_id: StrategyId
     strategy_version: Literal["v1", "v2", "v3", "v4", "v5", "v6"] = "v1"
-    # Version-specific parameter schemas will be introduced with each strategy migration.
+    # The strategy registry validates this payload with its version-specific schema.
     strategy_parameters: dict[str, JsonValue] = Field(default_factory=dict)
     initial_capital: PositiveAmount
     base_currency: Literal["USDT"] = "USDT"

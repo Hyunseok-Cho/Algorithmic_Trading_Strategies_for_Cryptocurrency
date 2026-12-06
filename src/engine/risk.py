@@ -32,16 +32,8 @@ def risk_exit(
             else (position.quantity * position.entry_price + position.margin)
             / (position.quantity * (1 + reserve))
         )
-    stop = (
-        None
-        if config.stop_loss_pct is None
-        else position.entry_price * (1 + (-1 if long else 1) * config.stop_loss_pct / 100)
-    )
-    target = (
-        None
-        if config.take_profit_pct is None
-        else position.entry_price * (1 + (1 if long else -1) * config.take_profit_pct / 100)
-    )
+    stop = position.initial_stop_price
+    target = position.take_profit_price
 
     def adverse(price: Decimal, level: Decimal) -> bool:
         return price <= level if long else price >= level
