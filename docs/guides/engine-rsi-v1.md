@@ -1,6 +1,6 @@
 # Common engine and RSI v1
 
-This migration connects validated configuration and stored data to RSI v1 and a deterministic offline engine. It returns typed results; CLI commands and CSV/Excel report generation are not implemented in this step. No other strategy/version is registered yet.
+This migration connects validated configuration and stored data to RSI v1 and a deterministic offline engine. This guide describes the original engine/RSI migration step. All strategy versions, CLI execution and CSV/Excel reports are now available; see the configuration and CLI guides for the current full workflow.
 
 ## Run with stored data
 
@@ -14,7 +14,7 @@ from engine import run_backtest
 from settings import load_config
 
 load_dotenv(".env", override=False)  # Explicit local loading; environment variables take precedence.
-config = load_config("backtest_configs/rsi/v1/spot_long_only_1x_slnone_tpnone.yaml")
+config = load_config("backtest_configs/rsi/v1/spot_long_1x.yaml")
 db_engine = build_engine(DatabaseSettings())
 try:
     with transaction(session_factory(db_engine)) as session:

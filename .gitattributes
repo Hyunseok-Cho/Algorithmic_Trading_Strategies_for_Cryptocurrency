@@ -1,0 +1,2 @@
+# Funding schedules are byte-pinned by SHA-256; preserve identical bytes on every OS.
+config/funding/*.json text eol=lf

@@ -9,17 +9,14 @@ from data.validation import HOUR
 from engine import run_backtest
 from guardrails.enums import Symbol
 from guardrails.models import Candle
-from settings import load_config
 from tests.fixtures.market_data import MemoryRepository
+from tests.fixtures.strategies import month_config
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_one_month_yaml_rsi_run_and_result_snapshot(tmp_path: Path) -> None:
-    config = load_config(
-        ROOT / "backtest_configs/rsi/v1/spot_long_only_1x_slnone_tpnone.yaml",
-        defaults_path=ROOT / "config/defaults.yaml",
-    )
+    config = month_config(ROOT / "backtest_configs/rsi/v1/spot_long_1x.yaml")
     first = config.start_time - config.warmup_bars * HOUR
     count = (config.end_time - first) // HOUR
     bars = []

@@ -9,7 +9,7 @@ Run from the repository root after installing `.[dev]`:
 ```python
 from settings import RuntimeSettings, effective_config, load_config
 
-config = load_config("backtest_configs/rsi/v1/spot_long_only_1x_slnone_tpnone.yaml")
+config = load_config("backtest_configs/rsi/v1/spot_long_1x.yaml")
 print(effective_config(config))
 runtime = RuntimeSettings()
 ```
@@ -28,9 +28,9 @@ Precedence is shared defaults followed by run overrides, then full validation. N
 - Evaluation timestamps require a timezone, normalize to UTC, align to hourly boundaries, and use an exclusive end after the start.
 - Capital must be positive; allocation is a percentage in (0, 100]; fee rates are fractions in [0, 1); slippage uses basis points in [0, 10000). All numeric model fields reject non-finite values.
 - Shared SL/TP percentages are in (0, 100), or `null` to disable. RSI v2 requires SL without TP; RSI v3 requires both. Strategy-specific risk parameters remain separate.
-- Declared strategy versions: RSI v1-v3, MACD v1-v3, RSI+MACD v1-v6, and Bollinger v1-v6. These declarations describe migration targets; the production registry currently implements only RSI v1.
-- Funding timestamps, when supplied, must be timezone-aware, unique, ordered, and inside the evaluation interval. Strict funding completeness and indicator warmup sufficiency will be checked against actual data during engine/strategy migration; configuration validation alone cannot establish them.
-- Strategy parameters currently accept JSON-compatible values. RSI v1 parameters and minimum warmup are now validated when its strategy is constructed/executed; other version-specific schemas follow their migrations.
+- Declared strategy versions: RSI v1-v3, MACD v1-v3, RSI+MACD v1-v6, and Bollinger v1-v6. All 18 declared strategy versions are implemented in the production registry.
+- Funding timestamps, when supplied, must be timezone-aware, unique, ordered, and inside the evaluation interval. The data loader and engine check strict funding coverage and historical settlement marks; the strategy validates minimum warmup. Configuration parsing alone cannot establish data completeness.
+- Strategy parameters accept JSON-compatible values and are validated by the version-specific strategy schema during CLI checks and execution.
 - Candle records validate positive prices, nonnegative volume, UTC timestamps, and OHLC bounds. Sequence coverage and duplicate checks belong to data migration.
 
 Pydantic models reject extra fields and field reassignment. Nested strategy parameter dictionaries are not deeply immutable: callers should not mutate validated input. Constrained type aliases enforce validation only when used through a Pydantic model or `TypeAdapter`.
@@ -49,4 +49,23 @@ Runtime settings are separate from trading assumptions. `ASFC_OUTPUTS_DIR` (defa
 python -m pytest tests/guardrails tests/config
 ```
 
-Actions runs these tests as **Guardrails and configuration**, alongside the existing static, type, and installation checks. No exchange or database connection is required. The supplied one-month YAML examples are configuration examples, not completed backtests.
+Actions runs these tests as **Guardrails and configuration**, alongside the existing static, type, and installation checks. No exchange or database connection is required. All committed research YAMLs use the full 2024-01-01 through 2026-10-31 evaluation period. CI uses explicitly shortened synthetic fixtures, not alternate production YAML periods.
+
+## Market-taker research profile
+
+`config/binance_taker.yaml` defines explicit spot/perpetual fees used by
+`python -m report_jobs.standardize_configs`. Every resulting YAML contains the
+applied fee rates; common defaults do not override them. The current regular-user
+scenario uses spot 0.1% and perpetual 0.05% per fill, without BNB/VIP discounts.
+Slippage is a separately declared research assumption.
+
+Perpetual YAMLs reference `config/funding/btcusdt_2024_2026.json` using
+`funding_schedule: {path: ..., sha256: ...}`. This loader-only key expands to the
+strict model's expected timestamps and provenance before validation. Its path is
+relative to the YAML file, not the working directory. Checksum, symbol and
+evaluation-window mismatches are rejected. Effective output snapshots contain the
+resolved schedule and remain self-contained. Actual rates and settlement marks are
+loaded from ASFC database records, not inferred from the timestamp schedule.
+
+See [the full experiment protocol](../migrations/validation-protocol.md) for
+reproduction, result layout and liquidation/execution approximation limits.

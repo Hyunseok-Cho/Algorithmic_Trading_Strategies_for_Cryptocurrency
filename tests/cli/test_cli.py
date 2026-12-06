@@ -20,7 +20,7 @@ from tests.fixtures.engine import candles, config
 from tests.fixtures.market_data import START
 
 ROOT = Path(__file__).resolve().parents[2]
-SAMPLE = ROOT / "backtest_configs/rsi/v1/spot_long_only_1x_slnone_tpnone.yaml"
+SAMPLE = ROOT / "backtest_configs/rsi/v1/spot_long_1x.yaml"
 
 
 @pytest.mark.parametrize("entry", [["-m", "cli"], [str(ROOT / "run_backtest.py")]])
