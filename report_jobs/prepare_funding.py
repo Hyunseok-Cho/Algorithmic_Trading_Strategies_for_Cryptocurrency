@@ -66,7 +66,7 @@ def prepare(root: Path) -> None:
         finally:
             engine.dispose()
     if not path.exists():
-        path.write_text(json.dumps(schedule, indent=2) + "\n", encoding="utf-8")
+        path.write_bytes((json.dumps(schedule, indent=2) + "\n").encode("utf-8"))
     print(json.dumps({"events": len(rates), "stored": stored, "schedule": str(path)}))
 
 

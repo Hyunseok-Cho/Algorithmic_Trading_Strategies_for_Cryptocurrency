@@ -60,7 +60,10 @@ def _decimal(value: object) -> Decimal | None:
 
 
 def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, Any]:
-    mapping = read_inventory(root / "docs/migrations/backtest-config-map.json")
+    mapping_path = output / "execution_inventory.json"
+    if not mapping_path.exists():
+        mapping_path = root / "docs/migrations/backtest-config-map.json"
+    mapping = read_inventory(mapping_path)
     snapshot_path = output / "data_snapshot.json"
     snapshot = (
         json.loads(snapshot_path.read_text(encoding="utf-8")) if snapshot_path.exists() else None
@@ -351,9 +354,7 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
                 {row.get("new_source_sha256", "unknown") for row in records.values()}
             ),
             "data_snapshot": snapshot,
-            "mapping_sha256": hashlib.sha256(
-                (root / "docs/migrations/backtest-config-map.json").read_bytes()
-            ).hexdigest(),
+            "mapping_sha256": hashlib.sha256(mapping_path.read_bytes()).hexdigest(),
         },
         "bollinger_diagnostic_comparisons": diagnostics_verified,
         "versions": versions,

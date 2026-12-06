@@ -78,6 +78,8 @@ def standardize(root: Path) -> dict[str, Any]:
         ):
             if params.get(key) is not None:
                 stem += f"_{label}{params[key]}"
+        if values["strategy_id"] == "bollinger_mr" and values["strategy_version"] == "v4":
+            stem += f"_skip{params['short_skip_signals']}"
         directory = Path("backtest_configs") / values["strategy_id"] / values["strategy_version"]
         base = (directory / stem).as_posix()
         names[base] += 1

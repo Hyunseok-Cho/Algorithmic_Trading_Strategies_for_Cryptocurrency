@@ -105,15 +105,45 @@ def execute(root_string: str, output_string: str, item: dict[str, Any]) -> dict[
         }
 
 
-def run(root: Path, output: Path, *, representatives: bool, workers: int, resume: bool) -> None:
+def run(
+    root: Path,
+    output: Path,
+    *,
+    representatives: bool,
+    workers: int,
+    resume: bool,
+    strategy: str | None = None,
+    version: str | None = None,
+) -> None:
     manifest = read_inventory(root / "docs/migrations/backtest-config-map.json")
     items = [item for item in manifest["records"] if item["status"] == "migrated"]
+    items = [
+        item
+        for item in items
+        if (strategy is None or item["strategy"] == strategy)
+        and (version is None or item["version"] == version)
+    ]
+    if not items:
+        raise ValueError("No configurations match the requested execution scope")
     if representatives:
         selected: dict[tuple[str, str], dict[str, Any]] = {}
         for item in items:
             selected.setdefault((item["strategy"], item["version"]), item)
         items = list(selected.values())
     output.mkdir(parents=True, exist_ok=True)
+    selection = manifest | {
+        "records": items,
+        "unique_configs": len(items),
+        "counts": {"migrated": len(items)},
+    }
+    selection_path = output / "execution_inventory.json"
+    if resume and selection_path.exists():
+        previous_selection = json.loads(selection_path.read_text(encoding="utf-8"))
+        if {row["config_sha256"] for row in previous_selection["records"]} != {
+            row["config_sha256"] for row in items
+        }:
+            raise ValueError("Execution scope changed; use a new output directory")
+    selection_path.write_text(json.dumps(selection, indent=2) + "\n", encoding="utf-8")
     ledger = output / ("representatives.jsonl" if representatives else "runs.jsonl")
     previous: set[str] = set()
     current_source_hash = _code_identity()[2]
@@ -167,6 +197,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--representatives", action="store_true")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--strategy", choices=("rsi", "macd", "rsi_macd", "bollinger_mr"))
+    parser.add_argument("--version", choices=tuple(f"v{n}" for n in range(1, 7)))
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--output", type=Path, default=Path("outputs/migration-validation"))
     args = parser.parse_args(argv)
@@ -178,6 +210,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         representatives=args.representatives,
         workers=args.workers,
         resume=args.resume,
+        strategy=args.strategy,
+        version=args.version,
     )
 
 

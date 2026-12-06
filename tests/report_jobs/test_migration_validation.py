@@ -202,6 +202,14 @@ def test_complete_analysis_includes_null_metrics_and_table_details(tmp_path: Pat
     assert metrics["sortino_ratio"]["defined"] == 0 and metrics["sortino_ratio"]["min"] is None
     assert metrics["detail.mean_r"]["median"] == "1"
     assert "config.strategy_parameters" in (output / "analysis/all_config_metrics.csv").read_text()
+    # A complete selected experiment remains complete when the repository has other cases.
+    mapping = root / "docs/migrations/backtest-config-map.json"
+    (output / "execution_inventory.json").write_bytes(mapping.read_bytes())
+    global_inventory = json.loads(mapping.read_text())
+    global_inventory["unique_configs"] = 965
+    mapping.write_text(json.dumps(global_inventory))
+    selected = summarize(root, output)
+    assert selected["validation_passed"] and selected["expected"] == 1
 
 
 def test_legacy_bollinger_diagnostics_are_compared(tmp_path: Path) -> None:

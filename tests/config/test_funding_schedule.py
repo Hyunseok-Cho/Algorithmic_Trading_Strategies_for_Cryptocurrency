@@ -14,6 +14,13 @@ ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "backtest_configs/rsi/v1/fut_long_1x.yaml"
 
 
+def test_pinned_schedule_uses_identical_lf_bytes_on_all_platforms() -> None:
+    raw = (ROOT / "config/funding/btcusdt_2024_2026.json").read_bytes()
+    assert b"\r" not in raw
+    assert raw.endswith(b"\n")
+    assert read_yaml(SAMPLE)["funding_schedule"]["sha256"] == hashlib.sha256(raw).hexdigest()
+
+
 @pytest.mark.parametrize("mutation", [None, "checksum", "symbol", "end_time"])
 def test_pinned_schedule_validation(tmp_path: Path, mutation: str | None) -> None:
     original = load_config(SAMPLE, defaults_path=None)

@@ -168,7 +168,7 @@ def summarize(output: Path) -> None:
     overview.extend(
         [
             "",
-            "All 624 configurations and every result field: `all_config_metrics.csv`.",
+            f"All {len(rows)} configurations and every result field: `all_config_metrics.csv`.",
             "Per-version numeric distributions: `metrics_by_version.csv`.",
             "Per-run result.json, summary.json, trades.csv, fills.csv, equity_curve.csv, daily_statistics.csv,",
             "diagnostics.json, effective_config.yaml, report.xlsx and manifest.json remain in the report directories.",

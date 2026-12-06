@@ -6,7 +6,9 @@ RSI, MACD, RSI+MACD and Bollinger mean reversion only.
 
 ## Fixed experiment
 
-- 624 unique configurations; aliases retain every in-scope source setting.
+- 965 unique configurations after expanding the complete Bollinger V4 sweep.
+  The earlier 624-config baseline included 19 V4 YAMLs; the remaining 341 runtime
+  combinations are now materialized. Other families retain their existing scope.
 - Common warmup: 100 hourly bars, starting 2023-12-27 20:00 UTC.
 - Initial equity: 1,000 USDT; retain each strategy's direction, leverage, SL/TP
   and version-specific parameters. V6 matched-notional sizing remains intentional.
@@ -75,3 +77,35 @@ must accompany results; funding inclusion does not remove them.
 Grid maxima are in-sample selections, not out-of-sample evidence. Compare matched
 market/direction/leverage settings and report return, drawdown, exposure, turnover,
 fees and signed funding together. Never tune the model to force one strategy to win.
+
+## Complete Bollinger V4 sweep
+
+`backend_dev/run_bollinger_skip_sweep.py` generated requests at runtime. YAML-only
+inventory missed these combinations. `report_jobs.expand_bollinger_v4` materializes
+all 360: direction short_only/long_short x leverage 1..5 x short SL 2..10 x skip 0..3.
+Each uses 100% allocation, period 20, deviations 2, dynamic middle and no long SL.
+Names include the skip count, e.g. `fut_ls_3x_ssl6_skip2.yaml`. Synthetic mapping
+records identify the legacy script and its parameter tuple rather than pretending
+that an original YAML existed. The generation job is repeatable without duplicates.
+
+```powershell
+python -m report_jobs.expand_bollinger_v4
+python -m report_jobs.prepare_btc_data --output outputs/bollinger-v4-validation/data_snapshot.json
+python -m report_jobs.validate_backtests --strategy bollinger_mr --version v4 --workers 8 --output outputs/bollinger-v4-validation
+python -m report_jobs.analyze_validation --output outputs/bollinger-v4-validation
+python -m report_jobs.summarize_taker --output outputs/bollinger-v4-validation
+```
+
+A selected run writes `execution_inventory.json` into its output directory. Analysis
+requires every selected case, not every unrelated repository configuration. Resume
+rejects a changed selected scope. The 360-case V4 output supersedes the earlier
+19-case V4 subset; the earlier results of other strategy versions remain separate.
+
+## Cross-platform byte integrity
+
+Schedules are SHA-256 pinned as exact bytes. Windows CRLF bytes previously differed
+from Git's normalized LF blob, causing Linux CI failures despite local passes.
+`.gitattributes` now pins `config/funding/*.json` to LF on all platforms, the producer
+writes UTF-8 bytes with LF, and YAML hashes reference those bytes. The checksum
+validation remains strict; tampered schedules still fail. Configuration tests run
+on both Ubuntu and Windows, with an explicit LF-byte regression test.
