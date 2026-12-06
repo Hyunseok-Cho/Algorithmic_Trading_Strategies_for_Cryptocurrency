@@ -101,7 +101,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: python -m pip install -e ".[dev]"
-      - run: python -m pytest tests/data tests/database
+      - run: python -m pytest tests/data tests/database tests/cli/test_postgres_cli.py
 
   indicators:
     name: Indicator calculations
@@ -149,3 +149,21 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install -e ".[dev]"
       - run: python -m pytest tests/reporting tests/integration/test_reporting_pipeline.py
+
+  cli:
+    name: CLI smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pytest tests/cli -m "not integration"
+      - run: asfc --config backtest_configs/rsi/v1/spot_long_only_1x_slnone_tpnone.yaml --check

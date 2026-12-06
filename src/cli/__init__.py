@@ -1,1 +1,1 @@
-# Package placeholder for cli. Define public interfaces during implementation.
+"""Command-line interfaces; no connections or argument parsing at import time."""

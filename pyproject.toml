@@ -17,6 +17,7 @@ dependencies = [
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.10,<3",
     "pydantic-settings>=2.6,<3",
+    "python-dotenv>=1.0,<2",
     "PyYAML>=6.0.2,<7",
     "SQLAlchemy>=2.0.36,<3",
     "typer>=0.15,<1",
@@ -32,10 +33,15 @@ dev = [
     "types-openpyxl>=3.1,<4",
 ]
 
-# Runtime dependencies support the planned migration. CLI entry points follow implementation.
+[project.scripts]
+asfc = "cli.backtest:main"
+
 [tool.hatch.build.targets.wheel]
 only-include = ["src", "guardrails"]
 sources = ["src"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"config/defaults.yaml" = "cli/defaults.yaml"
 
 [tool.hatch.build.targets.sdist]
 include = [

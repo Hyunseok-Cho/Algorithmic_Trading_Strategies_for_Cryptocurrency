@@ -2,7 +2,7 @@
 
 `reporting.ReportService` runs a validated YAML configuration against caller-supplied
 candles/funding and publishes a complete report bundle. It performs no exchange calls,
-implicit data sync, database migrations, or dotenv loading. CLI wiring remains separate.
+implicit data sync, database migrations, or dotenv loading. The CLI connects this API to PostgreSQL; see [cli.md](cli.md).
 Legacy `backend/` and `backend_dev/` directories are reference-only during migration.
 
 ## Python API
