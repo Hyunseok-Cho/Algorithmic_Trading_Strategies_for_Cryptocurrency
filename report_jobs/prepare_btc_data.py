@@ -16,13 +16,12 @@ from data.validation import HOUR, validate_candles
 from database.connection import DatabaseSettings, build_engine, session_factory, transaction
 from database.repository import MarketDataRepository
 from guardrails.enums import Symbol
+from report_jobs.inventory import read_inventory
 from settings import load_config
 
 
 def audit(root: Path, output: Path, *, sync: bool = False) -> dict[str, Any]:
-    mapping = json.loads(
-        (root / "docs/migrations/backtest-config-map.json").read_text(encoding="utf-8")
-    )
+    mapping = read_inventory(root / "docs/migrations/backtest-config-map.json")
     configs = [
         load_config(root / row["target"], defaults_path=None)
         for row in mapping["records"]
@@ -59,6 +58,11 @@ def audit(root: Path, output: Path, *, sync: bool = False) -> dict[str, Any]:
                 with factory() as session, session.begin():
                     session.execute(text("SET TRANSACTION READ ONLY"))
                     bars = MarketDataRepository(session).candles(symbol, start, end)
+                    rates = (
+                        MarketDataRepository(session).funding(symbol, configs[0].start_time, end)
+                        if symbol.market_type.value == "perpetual"
+                        else []
+                    )
                 validate_candles(bars, start, end)
                 windows = []
                 for warmup in sorted(
@@ -74,7 +78,7 @@ def audit(root: Path, output: Path, *, sync: bool = False) -> dict[str, Any]:
                         dict(
                             warmup_bars=warmup,
                             candles=len(selected),
-                            data_sha256=fingerprint(selected, ()),
+                            data_sha256=fingerprint(selected, rates),
                         )
                     )
                 results.append(
@@ -83,10 +87,13 @@ def audit(root: Path, output: Path, *, sync: bool = False) -> dict[str, Any]:
                         start=start.isoformat(),
                         end_exclusive=end.isoformat(),
                         candles=len(bars),
-                        data_sha256=fingerprint(bars, ()),
+                        data_sha256=fingerprint(bars, rates),
                         coverage="complete",
                         windows=windows,
-                        funding="Perpetual runs explicitly assume_zero; no inferred strict funding schedule",
+                        funding_events=len(rates),
+                        funding="Audited Binance settlement rates and historical mark prices"
+                        if rates
+                        else "Not applicable: spot",
                     )
                 )
         finally:

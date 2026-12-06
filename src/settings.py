@@ -1,5 +1,7 @@
 """Explicit, side-effect-free settings and safe YAML configuration loading."""
 
+import hashlib
+import json
 from collections.abc import Hashable, Mapping
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation
@@ -118,6 +120,30 @@ def load_config(
     """Resolve explicit paths from cwd; never infer settings from a YAML filename."""
     defaults = {} if defaults_path is None else read_yaml(defaults_path)
     overrides = read_yaml(path)
+    schedule = overrides.pop("funding_schedule", None)
+    if schedule is not None:
+        if not isinstance(schedule, dict) or set(schedule) != {"path", "sha256"}:
+            raise ConfigurationError("funding_schedule requires exactly path and sha256")
+        try:
+            location = Path(path).resolve().parent / schedule["path"]
+            with location.open("rb") as stream:
+                raw = stream.read(MAX_CONFIG_BYTES + 1)
+            if len(raw) > MAX_CONFIG_BYTES:
+                raise ValueError("Funding schedule exceeds size limit")
+            if hashlib.sha256(raw).hexdigest() != schedule["sha256"]:
+                raise ValueError("Funding schedule checksum mismatch")
+            payload = json.loads(raw)
+            merged = merge_settings(defaults, overrides)
+            if any(payload[key] != merged.get(key) for key in ("symbol", "start_time", "end_time")):
+                raise ValueError("Funding schedule symbol or evaluation window mismatch")
+            if merged.get("expected_funding_times") is not None:
+                raise ValueError("Specify either an inline schedule or a schedule file")
+            overrides.update(
+                expected_funding_times=payload["expected_funding_times"],
+                funding_schedule_source=payload["source"],
+            )
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            raise ConfigurationError(f"Invalid funding schedule: {error}") from error
     unknown = (defaults.keys() | overrides.keys()) - BacktestConfig.model_fields.keys()
     if unknown:
         raise ConfigurationError(f"Unknown configuration fields: {', '.join(sorted(unknown))}")

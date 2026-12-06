@@ -12,9 +12,9 @@ from guardrails.enums import Symbol
 from guardrails.models import Candle
 from guardrails.reporting import ReportResult
 from reporting import ReportService
-from settings import load_config
+from settings import effective_config
 from tests.fixtures.market_data import MemoryRepository
-from tests.fixtures.strategies import VERSIONS
+from tests.fixtures.strategies import VERSIONS, month_config
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -27,7 +27,9 @@ def test_one_month_yaml_report_bundle(family: str, version: str, tmp_path: Path)
         if not path.name.startswith("migrated_")
     )
     defaults = ROOT / "config/defaults.yaml"
-    config = load_config(path, defaults_path=defaults)
+    config = month_config(path)
+    path = tmp_path / "smoke.yaml"
+    path.write_text(effective_config(config), encoding="utf-8")
     first = config.start_time - config.warmup_bars * HOUR
     count = (config.end_time - first) // HOUR
     bars = []

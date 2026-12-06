@@ -8,8 +8,7 @@ import pytest
 from data.validation import HOUR
 from engine import run_backtest
 from guardrails.models import Candle
-from settings import load_config
-from tests.fixtures.strategies import VERSIONS
+from tests.fixtures.strategies import VERSIONS, month_config
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -21,7 +20,7 @@ def test_one_month_yaml_strategy_result_roundtrip(family: str, version: str) -> 
         for path in (ROOT / "backtest_configs" / family / version).glob("*.yaml")
         if not path.name.startswith("migrated_")
     )
-    config = load_config(path, defaults_path=ROOT / "config/defaults.yaml")
+    config = month_config(path)
     first = config.start_time - config.warmup_bars * HOUR
     count = (config.end_time - first) // HOUR
     bars = []

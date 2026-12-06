@@ -166,7 +166,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install -e ".[dev]"
       - run: python -m pytest tests/cli -m "not integration"
-      - run: asfc --config backtest_configs/rsi/v1/spot_long_only_1x_slnone_tpnone.yaml --check
+      - run: asfc --config backtest_configs/rsi/v1/spot_long_1x.yaml --check
 
   config-migration:
     name: Configuration migration and parity

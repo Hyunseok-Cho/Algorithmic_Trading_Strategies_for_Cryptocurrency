@@ -10,7 +10,7 @@ from guardrails.errors import ConfigurationError
 from settings import RuntimeSettings, effective_config, load_config, merge_settings, read_yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-SPOT = ROOT / "backtest_configs/rsi/v1/spot_long_only_1x_slnone_tpnone.yaml"
+SPOT = ROOT / "backtest_configs/rsi/v1/spot_long_1x.yaml"
 DEFAULTS = ROOT / "config/defaults.yaml"
 
 
@@ -94,7 +94,10 @@ def test_invalid_merged_settings_are_rejected(tmp_path: Path) -> None:
 def test_decimal_scalar_precision(tmp_path: Path) -> None:
     path = tmp_path / "run.yaml"
     path.write_text(
-        SPOT.read_text() + "\nfee_rate_open: 0.0001234567890123456789", encoding="utf-8"
+        SPOT.read_text().replace(
+            "fee_rate_open: '0.001'", "fee_rate_open: 0.0001234567890123456789"
+        ),
+        encoding="utf-8",
     )
     assert (
         str(load_config(path, defaults_path=DEFAULTS).fee_rate_open) == "0.0001234567890123456789"

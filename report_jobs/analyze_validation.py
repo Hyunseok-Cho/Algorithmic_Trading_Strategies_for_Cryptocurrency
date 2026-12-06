@@ -11,7 +11,9 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
+from report_jobs.inventory import read_inventory
 from report_jobs.result_details import details
+from reporting.service import _code_identity
 from settings import load_config
 
 
@@ -58,9 +60,7 @@ def _decimal(value: object) -> Decimal | None:
 
 
 def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, Any]:
-    mapping = json.loads(
-        (root / "docs/migrations/backtest-config-map.json").read_text(encoding="utf-8")
-    )
+    mapping = read_inventory(root / "docs/migrations/backtest-config-map.json")
     snapshot_path = output / "data_snapshot.json"
     snapshot = (
         json.loads(snapshot_path.read_text(encoding="utf-8")) if snapshot_path.exists() else None
@@ -89,6 +89,9 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
         ):
             records[key] = update
             diagnostics_verified += 1
+    diagnostics_verified = sum(
+        bool(row.get("strategy_diagnostics_verified")) for row in records.values()
+    )
     expected = mapping["unique_configs"]
     expected_keys = {
         item["config_sha256"] for item in mapping.get("records", []) if item["status"] == "migrated"
@@ -107,6 +110,7 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     full_rows: list[dict[str, Any]] = []
     audits = []
+    source_hash = _code_identity()[2]
     inspected: dict[str, tuple[list[str], dict[str, Any]]] = {}
     if not partial:
         completed_rows = [row for row in records.values() if row["status"] == "completed"]
@@ -133,6 +137,10 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
     for row in records.values():
         if row["status"] != "completed":
             continue
+        if not partial and row.get("new_source_sha256") != source_hash:
+            audits.append(
+                {"config": row["config"], "errors": ["Run source differs from current source"]}
+            )
         if (
             not partial
             and row["strategy"] == "bollinger_mr"
@@ -166,6 +174,12 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
         applied_config = load_config(
             Path(row["report_dir"]) / "effective_config.yaml", defaults_path=None
         ).model_dump(mode="json")
+        schedule_times = applied_config.pop("expected_funding_times", None)
+        if schedule_times is not None:
+            applied_config["expected_funding_times_count"] = len(schedule_times)
+            applied_config["expected_funding_times_sha256"] = hashlib.sha256(
+                json.dumps(schedule_times, separators=(",", ":")).encode()
+            ).hexdigest()
         if not partial and known_windows:
             expected_hash = known_windows.get(
                 (applied_config["symbol"], applied_config["warmup_bars"])

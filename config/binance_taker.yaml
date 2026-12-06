@@ -1,0 +1,11 @@
+# Explicit research profile: regular user, market orders, no BNB/VIP discounts.
+# Rates are fixed scenario assumptions, not an account's audited historical fee tier.
+execution: market_taker
+fees:
+  spot: "0.001"
+  perpetual: "0.0005"
+warmup_bars: 100
+slippage_bps: "5"
+sources:
+  spot: https://www.binance.com/en/fee/trading
+  perpetual: https://www.binance.com/en/support/faq/detail/360033544231

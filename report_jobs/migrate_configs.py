@@ -11,6 +11,7 @@ from typing import Any
 from cli.backtest import validate_strategy
 from guardrails.errors import ConfigurationError
 from guardrails.models import BacktestConfig
+from report_jobs.inventory import read_inventory
 from settings import effective_config, merge_settings, read_yaml
 from strategies.base import ParameterizedStrategy
 
@@ -38,6 +39,10 @@ def normalized(value: Any) -> Any:
 
 
 def migrate(root: Path, manifest_path: Path) -> dict[str, Any]:
+    if manifest_path.exists():
+        existing: dict[str, Any] = read_inventory(manifest_path)
+        if existing.get("profile") == "binance-taker-funded":
+            return existing
     sources: list[Path] = []
     for directory in ("backend/config", "backend_dev/config", "backtest_configs"):
         sources.extend(

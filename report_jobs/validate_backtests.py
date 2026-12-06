@@ -19,8 +19,10 @@ from database.repository import MarketDataRepository
 from engine import run_backtest
 from guardrails.models import BacktestConfig, Candle, FundingRate
 from guardrails.reporting import SourceConfig
+from report_jobs.inventory import read_inventory
 from report_jobs.legacy_reference import compare, reference_run, save_reference
 from reporting import ReportService, build_report
+from reporting.service import _code_identity
 from settings import load_config
 
 _ENGINE: Engine | None = None
@@ -91,6 +93,8 @@ def execute(root_string: str, output_string: str, item: dict[str, Any]) -> dict[
             "take_profit_pct": str(config.take_profit_pct),
             "summary": report.summary.model_dump(mode="json"),
             "parity": parity,
+            "strategy_diagnostics_verified": config.strategy_id.value == "bollinger_mr"
+            and parity["status"] == "matched",
         }
     except Exception as error:
         return base | {
@@ -102,9 +106,7 @@ def execute(root_string: str, output_string: str, item: dict[str, Any]) -> dict[
 
 
 def run(root: Path, output: Path, *, representatives: bool, workers: int, resume: bool) -> None:
-    manifest = json.loads(
-        (root / "docs/migrations/backtest-config-map.json").read_text(encoding="utf-8")
-    )
+    manifest = read_inventory(root / "docs/migrations/backtest-config-map.json")
     items = [item for item in manifest["records"] if item["status"] == "migrated"]
     if representatives:
         selected: dict[tuple[str, str], dict[str, Any]] = {}
@@ -114,12 +116,14 @@ def run(root: Path, output: Path, *, representatives: bool, workers: int, resume
     output.mkdir(parents=True, exist_ok=True)
     ledger = output / ("representatives.jsonl" if representatives else "runs.jsonl")
     previous: set[str] = set()
+    current_source_hash = _code_identity()[2]
     if resume and ledger.exists():
         for line in ledger.read_text(encoding="utf-8").splitlines():
             record = json.loads(line)
             source_path = root / record["config"]
             if (
                 record["status"] == "completed"
+                and record.get("new_source_sha256") == current_source_hash
                 and record.get("comparison_schema") == 2
                 and Path(record["report_dir"]).exists()
                 and Path(record["reference_file"]).exists()

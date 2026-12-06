@@ -1,11 +1,28 @@
 """Per-version fixtures for production strategy migration checks."""
 
+from pathlib import Path
 from typing import Any
 
 from data.validation import HOUR
 from guardrails.models import BacktestConfig
+from settings import load_config
 from tests.fixtures.engine import perpetual
 from tests.fixtures.market_data import START
+
+
+def month_config(path: Path) -> BacktestConfig:
+    """Use production strategy parameters with a short, synthetic offline data window."""
+    original = load_config(path, defaults_path=None)
+    return BacktestConfig.model_validate(
+        original.model_dump()
+        | dict(
+            end_time=original.start_time + 744 * HOUR,
+            funding_mode="assume_zero",
+            expected_funding_times=None,
+            funding_schedule_source=None,
+        )
+    )
+
 
 VERSIONS = [
     (family, f"v{version}")
