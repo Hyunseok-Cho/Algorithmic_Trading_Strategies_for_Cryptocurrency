@@ -1,1 +1,1 @@
-# Package placeholder for strategies / rsi. Define public interfaces during implementation.
+"""RSI threshold strategies V1 through V3."""

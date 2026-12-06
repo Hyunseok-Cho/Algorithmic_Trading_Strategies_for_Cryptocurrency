@@ -10,6 +10,7 @@ from guardrails.models import BacktestConfig, Record
 from guardrails.types import RiskPercent
 from indicators import WilderRSI
 from strategies.base import OrderIntent, StrategyContext
+from strategies.common import RiskRule, validate_protection
 
 
 class RSIParameters(Record):
@@ -25,6 +26,9 @@ class RSIParameters(Record):
 
 
 class RSIv1:
+    strategy_version = "v1"
+    risk_rule: RiskRule = "none"
+
     def __init__(self, parameters: RSIParameters | None = None) -> None:
         self.parameters = parameters if parameters is not None else RSIParameters()
         self.required_warmup_bars = self.parameters.period
@@ -32,10 +36,12 @@ class RSIv1:
         self._processed = 0
 
     def validate_config(self, config: BacktestConfig) -> None:
-        if config.strategy_id is not StrategyId.RSI or config.strategy_version != "v1":
-            raise ValueError("RSIv1 requires rsi/v1 configuration")
-        if config.stop_loss_pct is not None or config.take_profit_pct is not None:
-            raise ValueError("RSI v1 does not enable SL/TP; use the appropriate later version")
+        if (
+            config.strategy_id is not StrategyId.RSI
+            or config.strategy_version != self.strategy_version
+        ):
+            raise ValueError(f"RSI requires rsi/{self.strategy_version} configuration")
+        validate_protection(config, self.risk_rule)
         if RSIParameters.model_validate(config.strategy_parameters) != self.parameters:
             raise ValueError("Strategy parameters do not match configuration")
         if self._processed:

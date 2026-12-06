@@ -20,7 +20,16 @@ from guardrails.models import (
     FundingRate,
     PositionSnapshot,
 )
-from strategies.base import History, OrderIntent, PositionView, Strategy, StrategyContext
+from strategies.base import (
+    ConfigTransformer,
+    History,
+    OrderIntent,
+    PositionView,
+    ProtectionProvider,
+    RiskExitListener,
+    Strategy,
+    StrategyContext,
+)
 from strategies.registry import create_strategy
 
 ASSUMPTIONS = (
@@ -29,6 +38,8 @@ ASSUMPTIONS = (
     "Reversals close then reopen at the same next open; both fills pay fees and adverse slippage.",
     "Known opening risk gaps precede queued signals. Ambiguous intrabar priority is liquidation > SL > TP.",
     "SL/TP use actual entry fill prices and percentages of price, not leveraged margin returns.",
+    "Common or strategy-provided directional SL/TP are fixed at entry; trade risk metrics use that actual initial stop.",
+    "Bollinger estimated-net exits use signal-close prices and costs; next-open gaps can still produce a realized loss.",
     "Risk exits are market-trigger approximations; gaps fill at open, intrabar exits are timestamped at candle end.",
     "Funding at a candle open applies to carried positions before pending orders; intrabar funding precedes OHLC risk.",
     "Liquidation uses trade OHLC and flat maintenance/liquidation rates, not historical exchange mark-price tiers.",
@@ -43,7 +54,7 @@ ASSUMPTIONS = (
 )
 
 
-def _execute(portfolio: Portfolio, intent: OrderIntent, bar: Candle) -> None:
+def _execute(portfolio: Portfolio, intent: OrderIntent, bar: Candle, strategy: Strategy) -> None:
     config = portfolio.request
     if intent.action is SignalAction.CLOSE:
         position = portfolio.position
@@ -75,7 +86,10 @@ def _execute(portfolio: Portfolio, intent: OrderIntent, bar: Candle) -> None:
     price = execution_price(
         bar.open, buy=side is PositionSide.LONG, slippage_bps=config.slippage_bps
     )
-    portfolio.open(side, price, bar.time)
+    protection = (
+        strategy.protection_for(side, config) if isinstance(strategy, ProtectionProvider) else None
+    )
+    portfolio.open(side, price, bar.time, protection=protection)
 
 
 def run_backtest(
@@ -87,6 +101,14 @@ def run_backtest(
 ) -> BacktestResult:
     # Revalidate to prevent unchecked model_copy updates from bypassing the input contract.
     config = BacktestConfig.model_validate(config.model_dump())
+    chosen = create_strategy(config) if strategy is None else strategy
+    if isinstance(chosen, ConfigTransformer):
+        effective = BacktestConfig.model_validate(chosen.effective_config(config).model_dump())
+        if effective.model_dump(exclude={"allocation_pct"}) != config.model_dump(
+            exclude={"allocation_pct"}
+        ):
+            raise ValueError("Strategy configuration transformation may only change allocation_pct")
+        config = effective
     bars = tuple(Candle.model_validate(bar.model_dump()) for bar in candles)
     rates = tuple(FundingRate.model_validate(event.model_dump()) for event in funding)
     first = config.start_time - config.warmup_bars * HOUR
@@ -102,7 +124,6 @@ def run_backtest(
         )
         if any(event.mark_price is None for event in rates):
             raise DataValidationError("Strict funding requires historical mark prices")
-    chosen = create_strategy(config) if strategy is None else strategy
     chosen.validate_config(config)
     if config.warmup_bars < chosen.required_warmup_bars:
         raise ValueError("Configured warmup is shorter than the strategy requires")
@@ -150,12 +171,15 @@ def _run(
     def apply_risk(risk: RiskExit | None, timestamp: datetime) -> None:
         if risk is None or portfolio.position is None:
             return
+        side = portfolio.position.side
         fill = execution_price(
             risk.price,
             buy=portfolio.position.side is PositionSide.SHORT,
             slippage_bps=config.slippage_bps,
         )
         portfolio.close(fill, timestamp, reason=risk.reason, liquidated=risk.liquidated)
+        if isinstance(strategy, RiskExitListener):
+            strategy.on_risk_exit(side, risk.reason)
 
     position: Position | None = None
     for index, bar in enumerate(bars):
@@ -167,7 +191,7 @@ def _run(
                 funding_index += 1
             apply_risk(risk_exit(portfolio, bar, opening_only=True), bar.time)
             if pending is not None:
-                _execute(portfolio, pending, bar)
+                _execute(portfolio, pending, bar, strategy)
                 pending = None
             apply_risk(risk_exit(portfolio, bar, opening_only=True), bar.time)
             while funding_index < len(rates) and rates[funding_index].time < bar.time + HOUR:
@@ -201,7 +225,12 @@ def _run(
             None
             if position is None
             else PositionView(
-                position.side, position.quantity, position.entry_price, position.entry_time
+                position.side,
+                position.quantity,
+                position.entry_price,
+                position.entry_time,
+                position.fees,
+                position.funding,
             )
         )
         intent = strategy.on_bar(
