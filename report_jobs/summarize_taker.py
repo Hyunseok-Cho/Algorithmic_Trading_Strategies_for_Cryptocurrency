@@ -8,6 +8,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from report_jobs.validation_state import validation_fingerprint
+
 
 def flatten(value: dict[str, Any], prefix: str = "") -> dict[str, Any]:
     result = {}
@@ -37,8 +39,14 @@ def display(value: Any) -> str:
 def summarize(output: Path) -> None:
     analysis = output / "analysis"
     result = json.loads((analysis / "analysis.json").read_text(encoding="utf-8"))
-    if not result["validation_passed"]:
-        raise ValueError("Refuse to publish an unvalidated experiment")
+    if (
+        not result["validation_passed"]
+        or result.get("analysis_mode") != "full"
+        or result.get("audit_completed") is not True
+        or result.get("provenance", {}).get("validation_sha256")
+        != validation_fingerprint(Path.cwd())
+    ):
+        raise ValueError("Refuse to publish an unvalidated or stale experiment")
     with (analysis / "all_config_metrics.csv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
     groups: dict[tuple[str, str], list[dict[str, str]]] = defaultdict(list)

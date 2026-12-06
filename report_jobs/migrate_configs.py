@@ -101,7 +101,6 @@ def migrate(root: Path, manifest_path: Path) -> dict[str, Any]:
                 identity = json.dumps(
                     normalized(config.model_dump(mode="json")),
                     sort_keys=True,
-                    separators=(",", ":"),
                 )
                 key = hashlib.sha256(identity.encode()).hexdigest()
                 if key not in canonical:

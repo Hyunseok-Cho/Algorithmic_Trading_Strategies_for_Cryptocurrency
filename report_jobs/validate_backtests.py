@@ -21,12 +21,20 @@ from guardrails.models import BacktestConfig, Candle, FundingRate
 from guardrails.reporting import SourceConfig
 from report_jobs.inventory import read_inventory
 from report_jobs.legacy_reference import compare, reference_run, save_reference
+from report_jobs.validation_state import (
+    COMPARISON_SCHEMA,
+    config_digest,
+    file_digest,
+    latest_records,
+    reusable_record,
+    validation_fingerprint,
+)
 from reporting import ReportService, build_report
 from reporting.service import _code_identity
 from settings import load_config
 
 _ENGINE: Engine | None = None
-_CACHE: dict[tuple[str, int, str], tuple[tuple[Candle, ...], tuple[FundingRate, ...]]] = {}
+_CACHE: dict[str, tuple[tuple[Candle, ...], tuple[FundingRate, ...]]] = {}
 
 
 def initialize() -> None:
@@ -39,7 +47,19 @@ def inputs(config: BacktestConfig) -> tuple[tuple[Candle, ...], tuple[FundingRat
     if _ENGINE is None:
         initialize()
     assert _ENGINE is not None
-    key = (config.symbol.value, config.warmup_bars, config.funding_mode.value)
+    key = hashlib.sha256(
+        config.model_dump_json(
+            include={
+                "symbol",
+                "start_time",
+                "end_time",
+                "warmup_bars",
+                "funding_mode",
+                "expected_funding_times",
+                "funding_schedule_source",
+            }
+        ).encode()
+    ).hexdigest()
     if key not in _CACHE:
         with session_factory(_ENGINE)() as session, session.begin():
             session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
@@ -60,6 +80,14 @@ def execute(root_string: str, output_string: str, item: dict[str, Any]) -> dict[
     try:
         path = root / item["target"]
         config = load_config(path, defaults_path=None)
+        if config_digest(config) != item["config_sha256"]:
+            raise ValueError("Configuration changed since inventory generation")
+        if (
+            item["strategy"] != config.strategy_id.value
+            or item["version"] != config.strategy_version
+        ):
+            raise ValueError("Inventory strategy/version does not match the YAML")
+        validator_hash = validation_fingerprint(root)
         bars, rates = inputs(config)
         result = run_backtest(config, bars, funding=rates)
         old = reference_run(root, config, bars, rates)
@@ -79,7 +107,9 @@ def execute(root_string: str, output_string: str, item: dict[str, Any]) -> dict[
         save_reference(reference_path, old)
         return base | {
             "status": "completed",
-            "comparison_schema": 2,
+            "comparison_schema": COMPARISON_SCHEMA,
+            "validation_sha256": validator_hash,
+            "reference_sha256": file_digest(reference_path),
             "new_source_sha256": report.source_sha256,
             "source_yaml_sha256": report.source_config.sha256,
             "seconds": round(time.monotonic() - started, 2),
@@ -114,9 +144,13 @@ def run(
     resume: bool,
     strategy: str | None = None,
     version: str | None = None,
-) -> None:
+) -> bool:
     manifest = read_inventory(root / "docs/migrations/backtest-config-map.json")
     items = [item for item in manifest["records"] if item["status"] == "migrated"]
+    if len(items) != manifest["unique_configs"] or len(
+        {item["config_sha256"] for item in items}
+    ) != len(items):
+        raise ValueError("Inventory count or unique configuration identity mismatch")
     items = [
         item
         for item in items
@@ -147,26 +181,21 @@ def run(
     ledger = output / ("representatives.jsonl" if representatives else "runs.jsonl")
     previous: set[str] = set()
     current_source_hash = _code_identity()[2]
+    validator_hash = validation_fingerprint(root)
+    records = latest_records(ledger)
     if resume and ledger.exists():
-        for line in ledger.read_text(encoding="utf-8").splitlines():
-            record = json.loads(line)
-            source_path = root / record["config"]
-            if (
-                record["status"] == "completed"
-                and record.get("new_source_sha256") == current_source_hash
-                and record.get("comparison_schema") == 2
-                and Path(record["report_dir"]).exists()
-                and Path(record["reference_file"]).exists()
-                and source_path.exists()
-                and hashlib.sha256(source_path.read_bytes()).hexdigest()
-                == record.get("source_yaml_sha256")
-            ):
-                previous.add(record["config_sha256"])
+        for item in items:
+            record = records.get(item["config_sha256"])
+            if record and reusable_record(root, record, item, current_source_hash, validator_hash):
+                previous.add(item["config_sha256"])
     items = [item for item in items if item["config_sha256"] not in previous]
     print(
         json.dumps({"pending": len(items), "resumed": len(previous), "workers": workers}),
         flush=True,
     )
+    if not items:
+        return True
+    passed = True
     with (
         environment_file(None, False),
         ProcessPoolExecutor(max_workers=workers, initializer=initialize) as pool,
@@ -175,6 +204,11 @@ def run(
         futures = [pool.submit(execute, str(root), str(output), item) for item in items]
         for index, future in enumerate(as_completed(futures), 1):
             record = future.result()
+            passed = (
+                passed
+                and record["status"] == "completed"
+                and record.get("parity", {}).get("status") == "matched"
+            )
             stream.write(json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n")
             stream.flush()
             print(
@@ -191,6 +225,7 @@ def run(
                 ),
                 flush=True,
             )
+    return passed
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -204,7 +239,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if not 1 <= args.workers <= 8:
         parser.error("workers must be between 1 and 8")
-    run(
+    passed = run(
         Path.cwd(),
         args.output.resolve(),
         representatives=args.representatives,
@@ -213,6 +248,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         strategy=args.strategy,
         version=args.version,
     )
+    if not passed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

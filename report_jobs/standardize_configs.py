@@ -26,6 +26,10 @@ def standardize(root: Path) -> dict[str, Any]:
     old_paths = sorted((root / "backtest_configs").rglob("*.yaml"))
     groups: dict[str, dict[str, Any]] = {}
     aliases: dict[str, str] = {}
+    source_hashes = {
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in old_paths
+    }
     for path in old_paths:
         config = load_config(path, defaults_path=root / "config/defaults.yaml")
         values = config.model_dump(mode="json")
@@ -97,10 +101,42 @@ def standardize(root: Path) -> dict[str, Any]:
         targets[digest] = target.as_posix()
     # Delete only the enumerated old YAMLs inside this repository, after all replacements exist.
     replacement_paths = {root / target for target in targets.values()}
-    for path in old_paths:
-        if path not in replacement_paths:
-            path.unlink()
     seen = set()
+    indexed = {row.get("target") for row in inventory["records"]}
+    source_names = {row.get("source") for row in inventory["records"]}
+    for source, digest in aliases.items():
+        if source not in indexed:
+            values = groups[digest]
+            prior = next(
+                (
+                    row
+                    for row in inventory["records"]
+                    if row.get("source_sha256") == source_hashes[source]
+                    and (
+                        row.get("source") == source
+                        or str(row.get("source", "")).startswith(source + "#")
+                    )
+                ),
+                None,
+            )
+            if prior is not None:
+                prior["target"] = source
+                continue
+            source_name = (
+                source if source not in source_names else f"{source}#{source_hashes[source]}"
+            )
+            inventory["records"].append(
+                dict(
+                    source=source_name,
+                    source_sha256=source_hashes[source],
+                    target=source,
+                    strategy=values["strategy_id"],
+                    version=values["strategy_version"],
+                    symbol=values["symbol"],
+                    origin="New user-authored configuration",
+                )
+            )
+            source_names.add(source_name)
     for row in inventory["records"]:
         if row.get("target") not in aliases:
             continue
@@ -113,10 +149,17 @@ def standardize(root: Path) -> dict[str, Any]:
         seen.add(digest)
     inventory.update(
         profile="binance-taker-funded",
+        evaluation_start=START,
+        evaluation_end_exclusive=END,
         counts=dict(Counter(row["status"] for row in inventory["records"])),
         unique_configs=len(groups),
     )
+    if inventory["counts"].get("migrated", 0) != len(groups):
+        raise ValueError("Every canonical configuration must have an inventory entry")
     write_inventory(manifest_path, inventory)
+    for path in old_paths:
+        if path not in replacement_paths:
+            path.unlink()
     return inventory
 
 

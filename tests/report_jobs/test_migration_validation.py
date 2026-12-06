@@ -164,47 +164,16 @@ def test_streamed_details_reconcile_report_tables(tmp_path: Path) -> None:
 
 def test_complete_analysis_includes_null_metrics_and_table_details(tmp_path: Path) -> None:
     from report_jobs.analyze_validation import summarize
-    from reporting import ReportService
-    from tests.reporting.test_reporting import example
+    from tests.fixtures.validation import validation_case
 
-    root = tmp_path / "repo"
-    (root / "docs/migrations").mkdir(parents=True)
-    (root / "docs/migrations/backtest-config-map.json").write_text(
-        json.dumps(
-            {
-                "unique_configs": 1,
-                "counts": {"migrated": 1},
-                "evaluation_start": "2024-01-01",
-                "evaluation_end_exclusive": "2024-01-02",
-            }
-        )
-    )
-    report = example()
-    output = tmp_path / "out"
-    folder = ReportService(output / "runs").export(report)
-    row = {
-        "config": "example.yaml",
-        "config_sha256": "test",
-        "strategy": "macd",
-        "version": "v1",
-        "status": "completed",
-        "report_dir": str(folder),
-        "summary": report.summary.model_dump(mode="json"),
-        "new_source_sha256": report.source_sha256,
-        "parity": {"status": "matched"},
-        "market_type": "perpetual",
-        "direction": "long_short",
-    }
-    (output / "runs.jsonl").write_text(json.dumps(row) + "\n")
+    root, output, _, _ = validation_case(tmp_path)
     result = summarize(root, output)
-    assert result["validation_passed"]
+    assert result["validation_passed"] and result["audit_completed"]
     metrics = result["versions"][0]["metrics"]
     assert metrics["sortino_ratio"]["defined"] == 0 and metrics["sortino_ratio"]["min"] is None
     assert metrics["detail.mean_r"]["median"] == "1"
     assert "config.strategy_parameters" in (output / "analysis/all_config_metrics.csv").read_text()
-    # A complete selected experiment remains complete when the repository has other cases.
     mapping = root / "docs/migrations/backtest-config-map.json"
-    (output / "execution_inventory.json").write_bytes(mapping.read_bytes())
     global_inventory = json.loads(mapping.read_text())
     global_inventory["unique_configs"] = 965
     mapping.write_text(json.dumps(global_inventory))

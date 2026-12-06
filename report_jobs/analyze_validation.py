@@ -13,40 +13,34 @@ from typing import Any
 
 from report_jobs.inventory import read_inventory
 from report_jobs.result_details import details
+from report_jobs.validation_state import (
+    COMPARISON_SCHEMA,
+    bound_report_errors,
+    bundle_errors,
+    latest_records,
+    validation_fingerprint,
+)
 from reporting.service import _code_identity
 from settings import load_config
 
 
 def audit_bundle(directory: Path) -> list[str]:
-    errors = []
-    manifest_path = directory / "manifest.json"
-    if not manifest_path.is_file():
-        return ["manifest missing"]
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if len(manifest["files"]) != 9:
-        errors.append("expected nine payload files")
-    for name, metadata in manifest["files"].items():
-        if Path(name).name != name:
-            errors.append("invalid manifest filename")
-            continue
-        path = directory / name
-        if not path.is_file():
-            errors.append(f"missing: {name}")
-            continue
-        digest = hashlib.sha256()
-        size = 0
-        with path.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(block)
-                size += len(block)
-        if digest.hexdigest() != metadata["sha256"] or size != metadata["bytes"]:
-            errors.append(f"checksum mismatch: {name}")
-    return errors
+    return bundle_errors(directory)
 
 
-def audit_details(directory: str, summary: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
+def audit_details(
+    directory: str,
+    summary: dict[str, Any],
+    row: dict[str, Any],
+    expected: dict[str, Any],
+    root: str,
+) -> tuple[list[str], dict[str, Any]]:
     path = Path(directory)
-    return audit_bundle(path), details(path, summary)
+    errors = audit_bundle(path)
+    if errors:
+        return errors, {}
+    errors.extend(bound_report_errors(path, row, expected, Path(root)))
+    return errors, details(path, summary)
 
 
 def _decimal(value: object) -> Decimal | None:
@@ -73,10 +67,8 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
         for item in (snapshot["data"] if snapshot else [])
         for window in item.get("windows", [])
     }
-    records: dict[str, dict[str, Any]] = {}
-    for line in (output / "runs.jsonl").read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
-        records[row["config_sha256"]] = row
+    records = latest_records(output / "runs.jsonl")
+    validator_hash = validation_fingerprint(root)
     diagnostics_path = output / "bollinger_diagnostics.json"
     diagnostic_updates = (
         json.loads(diagnostics_path.read_text(encoding="utf-8"))
@@ -87,10 +79,35 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
     for key, update in diagnostic_updates.items():
         if (
             key in records
-            and records[key].get("report_dir") == update.get("report_dir")
-            and records[key].get("data_sha256") == update.get("data_sha256")
+            and records[key].get("status") == update.get("status") == "completed"
+            and all(
+                records[key].get(field) == update.get(field)
+                for field in (
+                    "config",
+                    "config_sha256",
+                    "strategy",
+                    "version",
+                    "report_dir",
+                    "data_sha256",
+                    "source_yaml_sha256",
+                    "new_source_sha256",
+                )
+            )
+            and update.get("validation_sha256") == validator_hash
         ):
-            records[key] = update
+            records[key].update(
+                {
+                    field: update[field]
+                    for field in (
+                        "parity",
+                        "strategy_diagnostics_verified",
+                        "reference_sha256",
+                        "validation_sha256",
+                        "comparison_schema",
+                    )
+                    if field in update
+                }
+            )
             diagnostics_verified += 1
     diagnostics_verified = sum(
         bool(row.get("strategy_diagnostics_verified")) for row in records.values()
@@ -99,8 +116,19 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
     expected_keys = {
         item["config_sha256"] for item in mapping.get("records", []) if item["status"] == "migrated"
     }
+    expected_items = {
+        item["config_sha256"]: item
+        for item in mapping.get("records", [])
+        if item["status"] == "migrated"
+    }
+    if (
+        expected <= 0
+        or len(expected_items) != expected
+        or sum(item["status"] == "migrated" for item in mapping.get("records", [])) != expected
+    ):
+        raise ValueError("Invalid execution inventory count or duplicate identities")
     complete = (
-        (not expected_keys or set(records) == expected_keys)
+        set(records) == expected_keys
         and len(records) == expected
         and all(row["status"] == "completed" for row in records.values())
     )
@@ -113,21 +141,34 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     full_rows: list[dict[str, Any]] = []
     audits = []
+    if not partial and not known_windows:
+        audits.append({"errors": ["Approved data snapshot missing or empty"]})
     source_hash = _code_identity()[2]
     inspected: dict[str, tuple[list[str], dict[str, Any]]] = {}
     if not partial:
         completed_rows = [row for row in records.values() if row["status"] == "completed"]
         if len(completed_rows) < 8:
             inspected = {
-                row["config_sha256"]: audit_details(row["report_dir"], row["summary"])
+                row["config_sha256"]: audit_details(
+                    row["report_dir"],
+                    row["summary"],
+                    row,
+                    expected_items[row["config_sha256"]],
+                    str(root),
+                )
                 for row in completed_rows
             }
         else:
             with ProcessPoolExecutor(max_workers=4) as pool:
                 futures = {
-                    pool.submit(audit_details, row["report_dir"], row["summary"]): row[
-                        "config_sha256"
-                    ]
+                    pool.submit(
+                        audit_details,
+                        row["report_dir"],
+                        row["summary"],
+                        row,
+                        expected_items[row["config_sha256"]],
+                        str(root),
+                    ): row["config_sha256"]
                     for row in completed_rows
                 }
                 for number, future in enumerate(as_completed(futures), 1):
@@ -140,6 +181,18 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
     for row in records.values():
         if row["status"] != "completed":
             continue
+        if not partial and (
+            row.get("validation_sha256") != validator_hash
+            or row.get("comparison_schema") != COMPARISON_SCHEMA
+        ):
+            audits.append(
+                {
+                    "config": row["config"],
+                    "errors": [
+                        "Comparison implementation changed or provenance missing; rerun validation"
+                    ],
+                }
+            )
         if not partial and row.get("new_source_sha256") != source_hash:
             audits.append(
                 {"config": row["config"], "errors": ["Run source differs from current source"]}
@@ -223,7 +276,8 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
     text = [
         "# BTC configuration migration validation",
         "",
-        f"Status: {'COMPLETE' if complete else 'INCOMPLETE'}",
+        f"Execution: {'COMPLETE' if complete else 'INCOMPLETE'}",
+        f"Validation: {'NOT AUDITED' if partial else ('PASSED' if not audits and all(row.get('parity', {}).get('status') == 'matched' for row in records.values()) else 'FAILED')}",
         "",
         f"Evaluation: {mapping['evaluation_start']} <= time < {mapping['evaluation_end_exclusive']} (UTC).",
         "",
@@ -333,7 +387,10 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
             legacy_digest.update(path.read_bytes())
     result = {
         "complete": complete,
-        "validation_passed": complete
+        "analysis_mode": "partial" if partial else "full",
+        "audit_completed": not partial and complete,
+        "validation_passed": not partial
+        and complete
         and not audits
         and all(row.get("parity", {}).get("status") == "matched" for row in records.values()),
         "expected": expected,
@@ -355,6 +412,7 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
             ),
             "data_snapshot": snapshot,
             "mapping_sha256": hashlib.sha256(mapping_path.read_bytes()).hexdigest(),
+            "validation_sha256": validator_hash,
         },
         "bollinger_diagnostic_comparisons": diagnostics_verified,
         "versions": versions,
@@ -379,6 +437,8 @@ def main() -> None:
             default=str,
         )
     )
+    if not args.partial and not result["validation_passed"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

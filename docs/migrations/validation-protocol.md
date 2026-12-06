@@ -109,3 +109,29 @@ from Git's normalized LF blob, causing Linux CI failures despite local passes.
 writes UTF-8 bytes with LF, and YAML hashes reference those bytes. The checksum
 validation remains strict; tampered schedules still fail. Configuration tests run
 on both Ubuntu and Windows, with an explicit LF-byte regression test.
+
+## Authoritative validation and cache provenance
+
+Only a full audit can set `validation_passed: true`. `--partial` is a progress
+view with `audit_completed: false`; it cannot be published. Full validation
+requires an approved data snapshot and matches ledger summaries and identities
+against typed result/summary/manifest files, effective/requested configurations,
+source inventory, exact payload checksums and the legacy reference checksum.
+
+Comparison schema 3 records `validation_sha256` for the legacy implementations
+and validation tools, independently of the production model fingerprint. Resume
+uses only the latest record per configuration, verifies cached report/reference
+integrity, and retries failed, mismatched or stale attempts. Its input cache also
+separates evaluation windows and funding schedules. A diagnostic supplement may
+refresh comparison provenance, but cannot overwrite summaries or revive a latest
+failed attempt. Batch, diagnostic and full-audit failures return a nonzero exit
+code; partial progress is not a successful authoritative audit.
+
+New authored YAMLs must be enrolled by `standardize_configs`; it now registers
+new sources and verifies that canonical and enrolled counts agree. Source digests
+are captured before rewrites and obsolete input files are removed only after the
+updated inventory has been written.
+
+Existing schema-2 results are historical evidence, not silently upgraded schema-3
+verdicts. They must be revalidated/rerun before publication with the stricter tools.
+This changes the validation contract, not the trading model or its prior returns.
