@@ -1,1 +1,5 @@
-# Package placeholder for engine. Define public interfaces during implementation.
+"""Offline deterministic backtesting entry point."""
+
+from engine.backtest import run_backtest
+
+__all__ = ["run_backtest"]

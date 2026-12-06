@@ -53,3 +53,12 @@ class PositionSide(StrEnum):
 class OrderSide(StrEnum):
     BUY = "buy"
     SELL = "sell"
+
+
+@unique
+class SignalAction(StrEnum):
+    OPEN_LONG = "open_long"
+    OPEN_SHORT = "open_short"
+    TARGET_LONG = "target_long"
+    TARGET_SHORT = "target_short"
+    CLOSE = "close"

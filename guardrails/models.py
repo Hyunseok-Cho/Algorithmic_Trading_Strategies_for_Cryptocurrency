@@ -16,7 +16,14 @@ from pydantic import (
     model_validator,
 )
 
-from guardrails.enums import DirectionMode, FundingMode, MarketType, StrategyId, Symbol
+from guardrails.enums import (
+    DirectionMode,
+    FundingMode,
+    MarketType,
+    PositionSide,
+    StrategyId,
+    Symbol,
+)
 from guardrails.types import (
     AllocationPercent,
     FeeRate,
@@ -171,3 +178,79 @@ class FundingRate(Record):
         if not value.strip() or value != value.strip():
             raise ValueError("Funding source must be nonblank without surrounding whitespace")
         return value
+
+
+class Trade(Record):
+    trade_number: int
+    position_side: PositionSide
+    entry_time: AwareDatetime
+    exit_time: AwareDatetime
+    entry_price: PositiveAmount
+    exit_price: PositiveAmount
+    quantity: PositiveAmount
+    capital_committed: PositiveAmount
+    price_pnl: FiniteDecimal
+    limited_loss_adjustment: NonNegativeAmount
+    gross_pnl: FiniteDecimal
+    fees: NonNegativeAmount
+    funding: FiniteDecimal
+    net_pnl: FiniteDecimal
+    net_return_pct: FiniteDecimal
+    duration_seconds: float
+    exit_reason: str
+    liquidated: bool
+
+
+class Fill(Record):
+    time: AwareDatetime
+    side: Literal["buy", "sell"]
+    price: PositiveAmount
+    quantity: PositiveAmount
+    fee: NonNegativeAmount
+    reason: str
+
+
+class EquityPoint(Record):
+    time: AwareDatetime
+    equity: NonNegativeAmount
+    cash: NonNegativeAmount
+    margin: FiniteDecimal
+    unrealized_pnl: FiniteDecimal
+
+
+class PositionSnapshot(Record):
+    side: PositionSide
+    entry_time: AwareDatetime
+    entry_price: PositiveAmount
+    quantity: PositiveAmount
+    margin: FiniteDecimal
+
+
+class Performance(Record):
+    initial_equity: PositiveAmount
+    ending_equity: NonNegativeAmount
+    net_pnl: FiniteDecimal
+    total_return_pct: FiniteDecimal
+    realized_gross_pnl: FiniteDecimal
+    total_fees: NonNegativeAmount
+    total_funding: FiniteDecimal
+    unrealized_pnl: FiniteDecimal
+    limited_loss_adjustment: NonNegativeAmount
+    settlement_residual: FiniteDecimal
+    max_drawdown: NonNegativeAmount
+    max_drawdown_pct: NonNegativeAmount
+    trade_count: NonNegativeInt
+    order_count: NonNegativeInt
+    win_rate_pct: FiniteDecimal | None
+    profit_factor: NonNegativeAmount | None
+
+
+class BacktestResult(Record):
+    config: BacktestConfig
+    summary: Performance
+    trades: tuple[Trade, ...]
+    fills: tuple[Fill, ...]
+    equity_curve: tuple[EquityPoint, ...]
+    open_position: PositionSnapshot | None
+    assumptions: tuple[str, ...]
+    warnings: tuple[str, ...]
