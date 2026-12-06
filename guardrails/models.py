@@ -20,6 +20,7 @@ from guardrails.enums import DirectionMode, FundingMode, MarketType, StrategyId,
 from guardrails.types import (
     AllocationPercent,
     FeeRate,
+    FiniteDecimal,
     Leverage,
     NonNegativeAmount,
     NonNegativeInt,
@@ -151,3 +152,22 @@ class Candle(Record):
         if not self.low <= min(self.open, self.close) <= max(self.open, self.close) <= self.high:
             raise ValueError("OHLC prices must lie within low and high")
         return self
+
+
+class FundingRate(Record):
+    time: AwareDatetime
+    rate: FiniteDecimal
+    mark_price: PositiveAmount | None = None
+    source: str = Field(min_length=1, max_length=256)
+
+    @field_validator("time")
+    @classmethod
+    def utc_time(cls, value: datetime) -> datetime:
+        return value.astimezone(UTC)
+
+    @field_validator("source")
+    @classmethod
+    def nonblank_source(cls, value: str) -> str:
+        if not value.strip() or value != value.strip():
+            raise ValueError("Funding source must be nonblank without surrounding whitespace")
+        return value

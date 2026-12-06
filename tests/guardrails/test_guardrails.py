@@ -43,7 +43,7 @@ def test_exact_money_and_utc_normalization() -> None:
     assert config.initial_capital == Decimal("1000")
     assert config.start_time.isoformat() == "2024-01-01T00:00:00+00:00"
     with pytest.raises(ValidationError):
-        config.leverage = 2
+        config.__setattr__("leverage", 2)
 
 
 @pytest.mark.parametrize(

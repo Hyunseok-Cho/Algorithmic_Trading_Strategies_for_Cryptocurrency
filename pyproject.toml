@@ -39,7 +39,7 @@ sources = ["src"]
 [tool.hatch.build.targets.sdist]
 include = [
     "/src", "/guardrails", "/config", "/backtest_configs", "/tests",
-    "/migrations", "/report_jobs", "/run_backtest.py", "/docs", "/pyproject.toml", "/README.md",
+    "/migrations", "/report_jobs", "/run_backtest.py", "/docs", "/pyproject.toml", "/README.md", "/alembic.ini", "/.env.example",
 ]
 
 [tool.ruff]
@@ -54,6 +54,7 @@ extend-exclude = ["backend", "backend_dev", "Reports", "frontend", "bollinger-v2
 select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
 
 [tool.mypy]
+plugins = ["pydantic.mypy"]
 python_version = "3.12"
 files = ["src", "guardrails", "tests", "migrations", "report_jobs", "run_backtest.py"]
 mypy_path = ["$MYPY_CONFIG_FILE_DIR/src", "$MYPY_CONFIG_FILE_DIR"]
@@ -68,3 +69,8 @@ markers = [
     "integration: requires a disposable PostgreSQL database",
     "network: explicitly accesses an external exchange API",
 ]
+
+# CCXT is untyped; normalize its external values in data.provider before domain use.
+[[tool.mypy.overrides]]
+module = ["ccxt"]
+ignore_missing_imports = true

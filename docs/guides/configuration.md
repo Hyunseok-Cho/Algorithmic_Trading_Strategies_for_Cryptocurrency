@@ -23,7 +23,7 @@ Precedence is shared defaults followed by run overrides, then full validation. N
 ## Types and rules
 
 - `Leverage`: strict integer 1 through 5. Use `leverage: 2`, not `"2"`, `2.0`, or a boolean.
-- Markets: `spot` and `perpetual`; the `Symbol` enum currently permits only `BTC/USDT` and `BTC/USDT:USDT` respectively. Add enum entries and their market mappings when supporting more assets. USDT-settled markets and hourly candles are supported by this configuration contract.
+- Markets: `spot` and `perpetual`; the `Symbol` enum currently permits only `BTC/USDT` and `BTC/USDT:USDT` respectively. When adding assets, extend the enum and market mapping and add a migration updating the database market constraints. USDT-settled markets and hourly candles are supported by this configuration contract.
 - Spot requires long-only and leverage 1. Perpetual supports long-only, short-only, and both directions, with isolated one-way positions.
 - Evaluation timestamps require a timezone, normalize to UTC, align to hourly boundaries, and use an exclusive end after the start.
 - Capital must be positive; allocation is a percentage in (0, 100]; fee rates are fractions in [0, 1); slippage uses basis points in [0, 10000). All numeric model fields reject non-finite values.
@@ -37,7 +37,7 @@ Pydantic models reject extra fields and field reassignment. Nested strategy para
 
 ## Runtime settings
 
-Runtime settings are separate from trading assumptions. `ASFC_OUTPUTS_DIR` (default `outputs`) and `ASFC_LOG_LEVEL` (default `INFO`) are read when `RuntimeSettings` is constructed. Output paths are resolved without creating directories. No dotenv file is automatically loaded; database credentials will be added with database migration.
+Runtime settings are separate from trading assumptions. `ASFC_OUTPUTS_DIR` (default `outputs`) and `ASFC_LOG_LEVEL` (default `INFO`) are read when `RuntimeSettings` is constructed. Output paths are resolved without creating directories. No dotenv file is automatically loaded; database credentials are managed separately by `DatabaseSettings` using `ASFC_DB_*`; see [data-database.md](data-database.md).
 
 ## Validation
 

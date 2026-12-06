@@ -11,3 +11,7 @@ class ConfigurationError(ASFCError):
 
 class DataValidationError(ASFCError):
     """Required market data is invalid or incomplete."""
+
+
+class ProviderError(ASFCError):
+    """Public exchange request failed or provider is closed."""
