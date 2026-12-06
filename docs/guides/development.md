@@ -35,7 +35,7 @@ Source distributions include configuration templates and migration/test sources,
 - Type checks: strict mypy checks for the new structure only.
 - Package installation (ubuntu-latest / windows-latest): build source and wheel distributions, install the wheel in a fresh virtual environment, and import all feature modules and runtime dependencies from outside the checkout, verify the distribution version, and run pip check. Both module paths and the environment prefix are resolved before comparison to support Windows short paths.
 
-Current implementation files and component test files are placeholders. Passing these checks verifies the development and packaging foundation, not trading correctness.
-DB integration, YAML validation, CLI smoke tests, component tests, and representative backtest tests will be added alongside their implementations. Placeholder tests are not reported as passing tests.
+Most application modules are still placeholders. Guardrails and configuration loading are implemented and tested; passing the current checks does not establish trading correctness.
+Guardrails and YAML configuration tests now run in CI; see [configuration.md](configuration.md). DB integration, CLI smoke tests, strategy/engine tests, and representative backtest tests will be added alongside their implementations. Placeholder tests are not reported as passing tests.
 
-After the workflow has run successfully, configure the four job checks as required checks for main in GitHub Settings > Rules > Rulesets (or branch protection). A workflow alone does not block merging. Review requirements are a separate repository setting.
+After the workflow has run successfully, configure the job checks as required checks for main in GitHub Settings > Rules > Rulesets (or branch protection). A workflow alone does not block merging. Review requirements are a separate repository setting.
