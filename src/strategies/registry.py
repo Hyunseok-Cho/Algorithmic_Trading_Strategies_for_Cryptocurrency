@@ -3,7 +3,7 @@
 from guardrails.enums import StrategyId
 from guardrails.models import BacktestConfig
 from strategies.base import Strategy
-from strategies.rsi.v1.strategy import RSIParameters, RSIv1
+from strategies.rsi.v1 import RSIParameters, RSIv1
 
 
 def create_strategy(config: BacktestConfig) -> Strategy:
