@@ -21,7 +21,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize("family,version", VERSIONS)
 def test_one_month_yaml_report_bundle(family: str, version: str, tmp_path: Path) -> None:
-    path = next((ROOT / "backtest_configs" / family / version).glob("*.yaml"))
+    path = next(
+        path
+        for path in (ROOT / "backtest_configs" / family / version).glob("*.yaml")
+        if not path.name.startswith("migrated_")
+    )
     defaults = ROOT / "config/defaults.yaml"
     config = load_config(path, defaults_path=defaults)
     first = config.start_time - config.warmup_bars * HOUR

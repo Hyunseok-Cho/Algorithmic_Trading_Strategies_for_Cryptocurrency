@@ -1,0 +1,181 @@
+"""Resumable identical-input legacy/new runs and complete per-YAML report exports."""
+
+import argparse
+import atexit
+import hashlib
+import json
+import time
+from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import Engine, text
+
+from cli.backtest import environment_file
+from data import load_backtest_data
+from database.connection import DatabaseSettings, build_engine, session_factory
+from database.repository import MarketDataRepository
+from engine import run_backtest
+from guardrails.models import BacktestConfig, Candle, FundingRate
+from guardrails.reporting import SourceConfig
+from report_jobs.legacy_reference import compare, reference_run, save_reference
+from reporting import ReportService, build_report
+from settings import load_config
+
+_ENGINE: Engine | None = None
+_CACHE: dict[tuple[str, int, str], tuple[tuple[Candle, ...], tuple[FundingRate, ...]]] = {}
+
+
+def initialize() -> None:
+    global _ENGINE
+    _ENGINE = build_engine(DatabaseSettings())
+    atexit.register(_ENGINE.dispose)
+
+
+def inputs(config: BacktestConfig) -> tuple[tuple[Candle, ...], tuple[FundingRate, ...]]:
+    if _ENGINE is None:
+        initialize()
+    assert _ENGINE is not None
+    key = (config.symbol.value, config.warmup_bars, config.funding_mode.value)
+    if key not in _CACHE:
+        with session_factory(_ENGINE)() as session, session.begin():
+            session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            bars, rates = load_backtest_data(MarketDataRepository(session), config)
+        _CACHE[key] = tuple(bars), tuple(rates)
+    return _CACHE[key]
+
+
+def execute(root_string: str, output_string: str, item: dict[str, Any]) -> dict[str, Any]:
+    root, output = Path(root_string), Path(output_string)
+    started = time.monotonic()
+    base = {
+        "config": item["target"],
+        "config_sha256": item["config_sha256"],
+        "strategy": item["strategy"],
+        "version": item["version"],
+    }
+    try:
+        path = root / item["target"]
+        config = load_config(path, defaults_path=None)
+        bars, rates = inputs(config)
+        result = run_backtest(config, bars, funding=rates)
+        old = reference_run(root, config, bars, rates)
+        report = build_report(
+            result,
+            requested_config=config,
+            source_config=SourceConfig(
+                yaml_name=path.name,
+                sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            ),
+            candles=bars,
+            funding=rates,
+        )
+        parity = compare(report, old)
+        destination = ReportService(output / "runs").export(report)
+        reference_path = output / "references" / (item["config_sha256"] + ".json.gz")
+        save_reference(reference_path, old)
+        return base | {
+            "status": "completed",
+            "comparison_schema": 2,
+            "new_source_sha256": report.source_sha256,
+            "source_yaml_sha256": report.source_config.sha256,
+            "seconds": round(time.monotonic() - started, 2),
+            "data_sha256": result.data_sha256,
+            "report_dir": str(destination),
+            "reference_file": str(reference_path),
+            "market_type": config.market_type.value,
+            "direction": config.direction_mode.value,
+            "leverage": config.leverage,
+            "stop_loss_pct": str(config.stop_loss_pct),
+            "take_profit_pct": str(config.take_profit_pct),
+            "summary": report.summary.model_dump(mode="json"),
+            "parity": parity,
+        }
+    except Exception as error:
+        return base | {
+            "status": "failed",
+            "error_type": type(error).__name__,
+            "error": str(error)[:1500],
+            "seconds": round(time.monotonic() - started, 2),
+        }
+
+
+def run(root: Path, output: Path, *, representatives: bool, workers: int, resume: bool) -> None:
+    manifest = json.loads(
+        (root / "docs/migrations/backtest-config-map.json").read_text(encoding="utf-8")
+    )
+    items = [item for item in manifest["records"] if item["status"] == "migrated"]
+    if representatives:
+        selected: dict[tuple[str, str], dict[str, Any]] = {}
+        for item in items:
+            selected.setdefault((item["strategy"], item["version"]), item)
+        items = list(selected.values())
+    output.mkdir(parents=True, exist_ok=True)
+    ledger = output / ("representatives.jsonl" if representatives else "runs.jsonl")
+    previous: set[str] = set()
+    if resume and ledger.exists():
+        for line in ledger.read_text(encoding="utf-8").splitlines():
+            record = json.loads(line)
+            source_path = root / record["config"]
+            if (
+                record["status"] == "completed"
+                and record.get("comparison_schema") == 2
+                and Path(record["report_dir"]).exists()
+                and Path(record["reference_file"]).exists()
+                and source_path.exists()
+                and hashlib.sha256(source_path.read_bytes()).hexdigest()
+                == record.get("source_yaml_sha256")
+            ):
+                previous.add(record["config_sha256"])
+    items = [item for item in items if item["config_sha256"] not in previous]
+    print(
+        json.dumps({"pending": len(items), "resumed": len(previous), "workers": workers}),
+        flush=True,
+    )
+    with (
+        environment_file(None, False),
+        ProcessPoolExecutor(max_workers=workers, initializer=initialize) as pool,
+        ledger.open("a", encoding="utf-8") as stream,
+    ):
+        futures = [pool.submit(execute, str(root), str(output), item) for item in items]
+        for index, future in enumerate(as_completed(futures), 1):
+            record = future.result()
+            stream.write(json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n")
+            stream.flush()
+            print(
+                json.dumps(
+                    {
+                        "done": index,
+                        "total": len(items),
+                        "strategy": record["strategy"],
+                        "version": record["version"],
+                        "status": record["status"],
+                        "parity": record.get("parity", {}).get("status"),
+                        "seconds": record["seconds"],
+                    }
+                ),
+                flush=True,
+            )
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--representatives", action="store_true")
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--output", type=Path, default=Path("outputs/migration-validation"))
+    args = parser.parse_args(argv)
+    if not 1 <= args.workers <= 8:
+        parser.error("workers must be between 1 and 8")
+    run(
+        Path.cwd(),
+        args.output.resolve(),
+        representatives=args.representatives,
+        workers=args.workers,
+        resume=args.resume,
+    )
+
+
+if __name__ == "__main__":
+    main()
