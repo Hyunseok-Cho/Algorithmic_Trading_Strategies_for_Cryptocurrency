@@ -21,3 +21,6 @@ liquidation_fee_rate: "0.005"
 close_open_position_at_end: true
 stop_loss_pct: null
 take_profit_pct: null
+
+# Effective annual reporting benchmark: 0.03 means 3%, not 0.03%.
+risk_free_rate_annual: "0"

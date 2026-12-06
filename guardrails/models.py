@@ -3,7 +3,7 @@
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     AwareDatetime,
@@ -16,7 +16,14 @@ from pydantic import (
     model_validator,
 )
 
-from guardrails.enums import DirectionMode, FundingMode, MarketType, StrategyId, Symbol
+from guardrails.enums import (
+    DirectionMode,
+    FundingMode,
+    MarketType,
+    PositionSide,
+    StrategyId,
+    Symbol,
+)
 from guardrails.types import (
     AllocationPercent,
     FeeRate,
@@ -72,6 +79,8 @@ class BacktestConfig(Record):
     funding_schedule_source: str | None = None
     maintenance_margin_rate: FeeRate = Decimal("0.005")
     liquidation_fee_rate: FeeRate = Decimal("0.005")
+    # Effective annual fraction, e.g. "0.03" for 3%; reporting benchmark only.
+    risk_free_rate_annual: Annotated[Decimal, Field(gt=-1, allow_inf_nan=False)] = Decimal(0)
     close_open_position_at_end: StrictBool = True
     stop_loss_pct: RiskPercent | None = None
     take_profit_pct: RiskPercent | None = None
@@ -171,3 +180,89 @@ class FundingRate(Record):
         if not value.strip() or value != value.strip():
             raise ValueError("Funding source must be nonblank without surrounding whitespace")
         return value
+
+
+class Trade(Record):
+    trade_number: int
+    position_side: PositionSide
+    entry_time: AwareDatetime
+    exit_time: AwareDatetime
+    entry_price: PositiveAmount
+    exit_price: PositiveAmount
+    quantity: PositiveAmount
+    capital_committed: PositiveAmount
+    price_pnl: FiniteDecimal
+    limited_loss_adjustment: NonNegativeAmount
+    gross_pnl: FiniteDecimal
+    fees: NonNegativeAmount
+    funding: FiniteDecimal
+    net_pnl: FiniteDecimal
+    net_return_pct: FiniteDecimal
+    duration_seconds: float
+    exit_reason: str
+    liquidated: bool
+    initial_stop_price: PositiveAmount | None
+    initial_risk_amount: PositiveAmount | None
+    initial_risk_equity_pct: NonNegativeAmount | None
+    r_multiple: FiniteDecimal | None
+
+
+class Fill(Record):
+    time: AwareDatetime
+    side: Literal["buy", "sell"]
+    price: PositiveAmount
+    quantity: PositiveAmount
+    fee: NonNegativeAmount
+    reason: str
+
+
+class EquityPoint(Record):
+    time: AwareDatetime
+    equity: NonNegativeAmount
+    cash: NonNegativeAmount
+    margin: FiniteDecimal
+    unrealized_pnl: FiniteDecimal
+
+
+class PositionSnapshot(Record):
+    side: PositionSide
+    entry_time: AwareDatetime
+    entry_price: PositiveAmount
+    quantity: PositiveAmount
+    margin: FiniteDecimal
+
+
+class Performance(Record):
+    initial_equity: PositiveAmount
+    ending_equity: NonNegativeAmount
+    net_pnl: FiniteDecimal
+    total_return_pct: FiniteDecimal
+    realized_gross_pnl: FiniteDecimal
+    total_fees: NonNegativeAmount
+    total_funding: FiniteDecimal
+    unrealized_pnl: FiniteDecimal
+    limited_loss_adjustment: NonNegativeAmount
+    settlement_residual: FiniteDecimal
+    max_drawdown: NonNegativeAmount
+    max_drawdown_pct: NonNegativeAmount
+    trade_count: NonNegativeInt
+    order_count: NonNegativeInt
+    win_rate_pct: FiniteDecimal | None
+    profit_factor: NonNegativeAmount | None
+    volatility_annual_pct: NonNegativeAmount | None
+    sharpe_ratio: FiniteDecimal | None
+    market_exposure_pct: Annotated[Decimal, Field(ge=0, le=100, allow_inf_nan=False)]
+    liquidation_count: NonNegativeInt
+    liquidation_rate_pct: Annotated[Decimal, Field(ge=0, le=100, allow_inf_nan=False)] | None
+    periods_per_year: NonNegativeInt
+
+
+class BacktestResult(Record):
+    config: BacktestConfig
+    summary: Performance
+    trades: tuple[Trade, ...]
+    fills: tuple[Fill, ...]
+    equity_curve: tuple[EquityPoint, ...]
+    open_position: PositionSnapshot | None
+    assumptions: tuple[str, ...]
+    warnings: tuple[str, ...]

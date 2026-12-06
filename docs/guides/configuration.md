@@ -28,12 +28,16 @@ Precedence is shared defaults followed by run overrides, then full validation. N
 - Evaluation timestamps require a timezone, normalize to UTC, align to hourly boundaries, and use an exclusive end after the start.
 - Capital must be positive; allocation is a percentage in (0, 100]; fee rates are fractions in [0, 1); slippage uses basis points in [0, 10000). All numeric model fields reject non-finite values.
 - Shared SL/TP percentages are in (0, 100), or `null` to disable. RSI v2 requires SL without TP; RSI v3 requires both. Strategy-specific risk parameters remain separate.
-- Declared strategy versions: RSI v1-v3, MACD v1-v3, RSI+MACD v1-v6, and Bollinger v1-v6. These declarations describe migration targets, not implemented engines.
+- Declared strategy versions: RSI v1-v3, MACD v1-v3, RSI+MACD v1-v6, and Bollinger v1-v6. These declarations describe migration targets; the production registry currently implements only RSI v1.
 - Funding timestamps, when supplied, must be timezone-aware, unique, ordered, and inside the evaluation interval. Strict funding completeness and indicator warmup sufficiency will be checked against actual data during engine/strategy migration; configuration validation alone cannot establish them.
-- Strategy parameters currently accept JSON-compatible values. Parameter names, required warmup, and version-specific ranges will be validated with each strategy implementation.
+- Strategy parameters currently accept JSON-compatible values. RSI v1 parameters and minimum warmup are now validated when its strategy is constructed/executed; other version-specific schemas follow their migrations.
 - Candle records validate positive prices, nonnegative volume, UTC timestamps, and OHLC bounds. Sequence coverage and duplicate checks belong to data migration.
 
 Pydantic models reject extra fields and field reassignment. Nested strategy parameter dictionaries are not deeply immutable: callers should not mutate validated input. Constrained type aliases enforce validation only when used through a Pydantic model or `TypeAdapter`.
+
+## Risk reporting benchmark
+
+`risk_free_rate_annual` is an effective annual fraction (default `0`), e.g. `"0.03"` for 3%. It changes the Sharpe reporting benchmark but does not accrue cash interest. See [risk-metrics.md](risk-metrics.md) for annualization and all risk-statistic definitions.
 
 ## Runtime settings
 
