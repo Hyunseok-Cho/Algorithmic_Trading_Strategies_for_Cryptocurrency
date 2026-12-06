@@ -127,6 +127,8 @@ class Portfolio:
         self.order_count += 1
         self.fills.append(
             Fill(
+                fill_number=self.order_count,
+                trade_number=len(self.trades) + 1,
                 time=timestamp,
                 side="buy" if side is PositionSide.LONG else "sell",
                 price=price,
@@ -195,6 +197,8 @@ class Portfolio:
         self.order_count += 1
         self.fills.append(
             Fill(
+                fill_number=self.order_count,
+                trade_number=len(self.trades) + 1,
                 time=timestamp,
                 side="sell" if p.side is PositionSide.LONG else "buy",
                 price=price,

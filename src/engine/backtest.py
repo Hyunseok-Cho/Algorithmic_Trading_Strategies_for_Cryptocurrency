@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 
+from data.fingerprint import fingerprint
 from data.validation import HOUR, validate_candles, validate_funding
 from engine.accounting import money
 from engine.execution import execution_price
@@ -19,11 +20,14 @@ from guardrails.models import (
     EquityPoint,
     FundingRate,
     PositionSnapshot,
+    StrategyDiagnostics,
 )
 from strategies.base import (
     ConfigTransformer,
+    DiagnosticsProvider,
     History,
     OrderIntent,
+    ParameterizedStrategy,
     PositionView,
     ProtectionProvider,
     RiskExitListener,
@@ -259,6 +263,7 @@ def _run(
         None
         if position is None
         else PositionSnapshot(
+            trade_number=len(portfolio.trades) + 1,
             side=position.side,
             entry_time=position.entry_time,
             entry_price=position.entry_price,
@@ -272,6 +277,8 @@ def _run(
             "Volatility and Sharpe are undefined because an hourly return starts from zero equity."
         )
     return BacktestResult(
+        data_sha256=fingerprint(bars, rates),
+        strategy_implementation=f"{type(strategy).__module__}.{type(strategy).__qualname__}",
         config=config,
         summary=calculate_metrics(portfolio, points),
         trades=tuple(portfolio.trades),
@@ -280,4 +287,10 @@ def _run(
         open_position=snapshot,
         assumptions=ASSUMPTIONS,
         warnings=tuple(warnings),
+        strategy_effective_parameters=strategy.parameters.model_dump(mode="json")
+        if isinstance(strategy, ParameterizedStrategy)
+        else {},
+        strategy_diagnostics=strategy.diagnostics()
+        if isinstance(strategy, DiagnosticsProvider)
+        else StrategyDiagnostics(),
     )

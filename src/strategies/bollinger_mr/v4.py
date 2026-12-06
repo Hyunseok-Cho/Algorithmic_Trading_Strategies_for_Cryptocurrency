@@ -6,7 +6,7 @@ from typing import Annotated
 from pydantic import Field
 
 from guardrails.enums import DirectionMode, PositionSide, SignalAction
-from guardrails.models import BacktestConfig
+from guardrails.models import BacktestConfig, StrategyDiagnostics
 from guardrails.types import RiskPercent
 from indicators.bollinger import Bands
 from strategies.base import OrderIntent, Protection
@@ -37,6 +37,19 @@ class BollingerV4(BollingerV3):
         if side is PositionSide.SHORT and reason == "stop_loss":
             self.remaining_short_skips = self.parameters.short_skip_signals
             self.short_stop_events += 1
+
+    def diagnostics(self) -> StrategyDiagnostics:
+        previous = super().diagnostics()
+        return previous.model_copy(
+            update={
+                "counters": previous.counters
+                | {
+                    "skipped_short_signals": self.skipped_short_signals,
+                    "short_stop_events": self.short_stop_events,
+                    "remaining_short_skips": self.remaining_short_skips,
+                }
+            }
+        )
 
     def _entry(
         self, closes: tuple[Decimal, ...], current: Bands, mode: DirectionMode

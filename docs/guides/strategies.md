@@ -109,7 +109,7 @@ entry fees, exit fees, and funding. This is a signal filter: the next open can g
 so a nonnegative estimate does not guarantee a profitable realized exit.
 Fixed-middle targets are captured at the entry signal, before the next-open fill.
 Band snapshots and defer/skip counters are available on an explicitly supplied strategy
-instance; persistent report exports will be implemented in the reporting migration.
+instance; these diagnostics are also preserved in results and exported report bundles; see [reporting.md](reporting.md).
 
 Incremental strategies ignore duplicate callbacks and reject decreasing history lengths.
 The new MACD/combined/Bollinger strategies also reject a changed timestamp at the last
