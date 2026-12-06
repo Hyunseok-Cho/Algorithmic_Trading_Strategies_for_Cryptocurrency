@@ -10,6 +10,19 @@ class MarketType(StrEnum):
 
 
 @unique
+class Symbol(StrEnum):
+    BTC_SPOT = "BTC/USDT"
+    BTC_PERPETUAL = "BTC/USDT:USDT"
+
+    @property
+    def market_type(self) -> MarketType:
+        return {
+            Symbol.BTC_SPOT: MarketType.SPOT,
+            Symbol.BTC_PERPETUAL: MarketType.PERPETUAL,
+        }[self]
+
+
+@unique
 class StrategyId(StrEnum):
     RSI = "rsi"
     MACD = "macd"

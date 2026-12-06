@@ -141,3 +141,25 @@ def test_funding_schedule_normalizes_offsets_and_accepts_boundaries() -> None:
 def test_nested_nonfinite_strategy_parameters_are_rejected() -> None:
     with pytest.raises(ValidationError):
         BacktestConfig.model_validate(request(strategy_parameters={"nested": [float("nan")]}))
+
+
+@pytest.mark.parametrize(
+    "market,symbol",
+    [
+        ("spot", "ETH/USDT"),
+        ("perpetual", "ETH/USDT:USDT"),
+        ("spot", "BTC/USDT:USDT"),
+        ("perpetual", "BTC/USDT"),
+    ],
+)
+def test_symbols_are_btc_only_and_market_specific(market: str, symbol: str) -> None:
+    with pytest.raises(ValidationError):
+        BacktestConfig.model_validate(request(market_type=market, symbol=symbol))
+
+
+def test_symbol_enum_serializes_to_existing_yaml_value() -> None:
+    from guardrails.enums import Symbol
+
+    config = BacktestConfig.model_validate(request())
+    assert config.symbol is Symbol.BTC_SPOT
+    assert config.model_dump(mode="json")["symbol"] == "BTC/USDT"

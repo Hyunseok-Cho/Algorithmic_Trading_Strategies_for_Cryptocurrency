@@ -1,7 +1,6 @@
 """Validated input contracts for configuration and market records."""
 
 import json
-import re
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal, Self
@@ -17,7 +16,7 @@ from pydantic import (
     model_validator,
 )
 
-from guardrails.enums import DirectionMode, FundingMode, MarketType, StrategyId
+from guardrails.enums import DirectionMode, FundingMode, MarketType, StrategyId, Symbol
 from guardrails.types import (
     AllocationPercent,
     FeeRate,
@@ -46,7 +45,7 @@ class Record(BaseModel):
 class BacktestConfig(Record):
     exchange: Literal["binance"] = "binance"
     market_type: MarketType
-    symbol: str
+    symbol: Symbol
     timeframe: Literal["1h"] = "1h"
     start_time: AwareDatetime
     end_time: AwareDatetime
@@ -108,9 +107,8 @@ class BacktestConfig(Record):
             raise ValueError("end_time must be after start_time; end is exclusive")
         if self.strategy_version not in SUPPORTED_VERSIONS[self.strategy_id]:
             raise ValueError(f"Unsupported version {self.strategy_id}/{self.strategy_version}")
-        suffix = ":USDT" if self.market_type is MarketType.PERPETUAL else ""
-        if not re.fullmatch(r"[A-Z0-9]+/USDT" + re.escape(suffix), self.symbol):
-            raise ValueError("Symbol must match the market: BTC/USDT or BTC/USDT:USDT")
+        if self.symbol.market_type is not self.market_type:
+            raise ValueError("Symbol must match the selected market type")
         if self.market_type is MarketType.SPOT and (
             self.leverage != 1 or self.direction_mode is not DirectionMode.LONG_ONLY
         ):
