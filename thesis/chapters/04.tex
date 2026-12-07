@@ -1,0 +1,386 @@
+% !TeX root = ../main.tex
+\chapter{External specification}
+\label{chap:external_specification}
+
+This chapter explains how the researcher installs the application,
+prepares data, executes a configuration and interprets outputs.
+Commands use PowerShell from the repository root with the project
+virtual environment active. They describe the operating procedure,
+not a new historical experiment completed during thesis preparation.
+Metric definitions remain in Chapter~3 and implementation details
+belong to Chapter~5.
+
+\section{Users and Execution Environment}
+
+The primary user is the researcher preparing inputs and analysing
+results. The same person may administer the local database. The
+application is a non-interactive command-line tool, without separate
+application accounts, a web interface or live order execution.
+
+Python 3.12 or later and PostgreSQL are required. The supplied Docker
+Compose template uses PostgreSQL 16. Docker Desktop or a running
+Docker daemon is needed when using that template; an existing
+compatible database can be configured instead. Internet access is
+needed for installation and public data acquisition, but stored-data
+backtests do not contact the exchange. A spreadsheet viewer is optional
+because JSON and CSV outputs are also available.
+
+The host needs disk space for the database and retained reports, and
+memory for input data and result objects. Concurrent batches require
+more resources than single runs. No measured minimum RAM, CPU
+specification or execution-time guarantee is claimed; available resources
+should guide the worker count.
+
+\section{Installation and Database Setup}
+
+\subsection{Install the Project}
+
+Start from a checkout of the intended source revision. For a fresh
+installation, create and activate a virtual environment and install
+the project with the development tools used by the research workflow:
+\begin{lstlisting}[language={}]
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+\end{lstlisting}
+Activation is optional: if unavailable, invoke
+\path{.venv/Scripts/python.exe} directly. Research jobs run from the
+checkout; installation also exposes the \texttt{asfc} command.
+
+For a new local configuration, copy the example once:
+\begin{lstlisting}[language={}]
+Copy-Item .env.example .env
+\end{lstlisting}
+Retain an existing \path{.env} rather than replacing it. Edit the new
+file to match the database connection:
+\begin{lstlisting}[language={}]
+ASFC_DB_HOST=127.0.0.1
+ASFC_DB_PORT=5433
+ASFC_DB_NAME=asfc
+ASFC_DB_USER=asfc
+ASFC_DB_PASSWORD=replace_with_a_local_password
+ASFC_OUTPUTS_DIR=outputs
+ASFC_LOG_LEVEL=INFO
+\end{lstlisting}
+The password is a placeholder and must be replaced with a private local
+value. Keep the real file local. The port must match the database host
+port. CLI invocations load an optional \path{.env} from the working
+directory; existing process variables take precedence.
+
+\subsection{Start PostgreSQL and Apply the Schema}
+
+Start Docker Desktop first on Windows, then validate the supplied
+configuration and start the database:
+\begin{lstlisting}[language={}]
+docker compose --env-file .env -f config/compose.postgres.yaml config --quiet
+docker compose --env-file .env -f config/compose.postgres.yaml up -d --wait db
+\end{lstlisting}
+The template publishes the port on localhost and stores data in the
+named volume \texttt{asfc\_postgres\_data}. An existing volume retains
+its original database, user and password; editing \path{.env} does not
+reset them.
+
+Alembic does not load dotenv implicitly. Apply migrations with the same
+settings as the CLI using this explicit PowerShell wrapper:
+\begin{lstlisting}[language={}]
+@'
+from alembic import command
+from alembic.config import Config
+from cli.backtest import environment_file
+
+with environment_file(None, False):
+    command.upgrade(Config("alembic.ini"), "head")
+'@ | python -
+\end{lstlisting}
+Alternatively, export the database settings as process variables and
+run \texttt{python -m alembic upgrade head}. Migrations create the ASFC
+market, candle and funding tables and their migration history. They
+do not import data automatically from earlier project structures.
+
+\section{Data Preparation}
+
+\subsection{Acquire the Research Inputs}
+
+For a fresh database, acquire funding and candles explicitly:
+\begin{lstlisting}[language={}]
+python -m report_jobs.prepare_funding
+python -m report_jobs.prepare_btc_data --sync --output outputs/data-audit/data_snapshot.json
+\end{lstlisting}
+The first command downloads perpetual funding rates and historical
+settlement mark prices, checks the pinned schedule and upserts records.
+The second downloads and upserts the hourly candles required by the
+committed inventory and writes a data snapshot. Public Binance data
+requests require internet access but no private exchange API key.
+These setup operations write market data; an ordinary backtest does not.
+
+The current inventory evaluates 2024-01-01 00:00 UTC inclusive to
+2026-11-01 00:00 UTC exclusive. Each market requires 24,840 evaluation
+candles plus 100 warmup candles beginning at 2023-12-27 20:00 UTC:
+24,940 candles in total. The pinned perpetual schedule contains 3,105
+funding events. These counts describe this inventory, not a general
+exchange guarantee.
+
+Changed funding history is rejected for review rather than silently
+replacing the pinned schedule. Its source file and the matching YAML
+checksum must remain consistent. Acquisition need not be repeated
+before every run on an already prepared snapshot.
+
+\subsection{Audit Stored Data}
+
+Omit \texttt{--sync} to inspect existing inputs without downloading:
+\begin{lstlisting}[language={}]
+python -m report_jobs.prepare_btc_data --output outputs/data-audit/data_snapshot.json
+\end{lstlisting}
+The audit checks hourly candle coverage and records input fingerprints
+and funding-event counts. Changed fingerprints at an existing snapshot
+path cause an error. For an intentionally revised dataset, retain the
+old evidence and use a new experiment output location. Strict perpetual
+execution separately checks the expected funding schedule and settlement
+marks. A data snapshot alone is not a strategy-validation verdict.
+
+\section{Configuration and Execution}
+
+\subsection{Choose a YAML Configuration}
+
+Select a committed YAML under \path{backtest_configs/} for the family
+and version. Filenames describe cases, but their contents control
+execution. Common defaults are applied before per-run overrides, then
+the result is validated. Nested mappings merge; explicit null values
+replace defaults. Unknown keys and duplicate YAML keys are rejected.
+
+The following excerpt from the committed RSI V1 spot configuration
+shows its main research inputs. It is an explanatory excerpt, not a
+replacement for the complete YAML used by the execution commands:
+\begin{lstlisting}[language={}]
+strategy_id: rsi
+strategy_version: v1
+market_type: spot
+symbol: BTC/USDT
+timeframe: 1h
+direction_mode: long_only
+leverage: 1
+initial_capital: '1000'
+allocation_pct: '100'
+start_time: '2024-01-01T00:00:00Z'
+end_time: '2026-11-01T00:00:00Z'
+warmup_bars: 100
+execution_rule: next_bar_open
+fee_rate_open: '0.001'
+fee_rate_close: '0.001'
+slippage_bps: '5'
+close_open_position_at_end: true
+stop_loss_pct: null
+take_profit_pct: null
+strategy_parameters:
+  period: 14
+  lower: '38'
+  upper: '70'
+\end{lstlisting}
+Fee fields are fractions: \texttt{0.001} means 0.1\% per fill. Allocation
+and SL/TP use percentage units; slippage uses basis points, so 5 bps
+means 0.05\%. Leverage is an integer. The end timestamp is exclusive.
+The final-closure flag closes a remaining position at evaluation end;
+RSI V1 has no protective SL/TP.
+
+Perpetual configurations also identify the reviewed funding schedule
+by path and checksum. That path is relative to the YAML file, whereas
+ordinary CLI paths are relative to the working directory. Rates and
+settlement marks come from the database, not from the timestamp schedule.
+Protection compatibility depends on the strategy version. In
+matched-notional versions, effective allocation can differ from the
+requested allocation.
+
+\subsection{Validate the Configuration}
+
+Validate the complete committed example without accessing PostgreSQL:
+\begin{lstlisting}[language={}]
+python -m cli --config backtest_configs/rsi/v1/spot_long_1x.yaml --check
+\end{lstlisting}
+For this valid configuration the response is:
+\begin{lstlisting}[language={}]
+{"status": "valid", "strategy": "rsi", "version": "v1"}
+\end{lstlisting}
+This checks merging, strategy parameters, protection compatibility and
+minimum warmup. It does not read dotenv, inspect database coverage or
+create outputs. Passing the check does not establish that the database
+contains the required inputs.
+
+\subsection{Execute a Single Run}
+
+With the database prepared, execute:
+\begin{lstlisting}[language={}]
+python -m cli --config backtest_configs/rsi/v1/spot_long_1x.yaml
+\end{lstlisting}
+Equivalent entry points are:
+\begin{lstlisting}[language={}]
+python run_backtest.py --config backtest_configs/rsi/v1/spot_long_1x.yaml
+asfc --config backtest_configs/rsi/v1/spot_long_1x.yaml
+\end{lstlisting}
+These are alternatives, not three required runs. A perpetual example
+with directional protection is:
+\begin{lstlisting}[language={}]
+python -m cli --config backtest_configs/rsi_macd/v5/fut_ls_1x_lsl4_ltp12_ssl2_stp4.yaml
+\end{lstlisting}
+Execution reads candles and funding in one repeatable-read, read-only
+transaction, releases database resources, runs the engine and exports
+the result. It does not download data, create tables or write database
+run-history records.
+
+Success prints one JSON line containing \texttt{status},
+\texttt{run\_id}, \texttt{output\_dir}, strategy, version, completed-trade
+count and net PnL. Use the returned directory rather than guessing its
+name. Human-readable failures go to standard error. Completion identifies
+an exported run, not proof of market realism or profitability.
+
+The options \texttt{--outputs-dir} and \texttt{--defaults} override the
+report root and defaults file. \texttt{--env-file} requires a specified
+environment file; \texttt{--no-env} disables dotenv loading. These last
+two options are mutually exclusive. Inspect all arguments with
+\texttt{python -m cli --help}.
+
+\section{Output Files and Interpretation}
+
+\subsection{Report Bundle}
+
+A successful export creates a unique directory. The following structure
+is schematic; bracketed names are placeholders:
+\begin{lstlisting}[language={}]
+outputs/<strategy>/<version>/<encoded-config-stem>/
+  <UTC-time>_<run-UUID>_<export-suffix>/
+    effective_config.yaml
+    result.json
+    summary.json
+    trades.csv
+    fills.csv
+    equity_curve.csv
+    daily_statistics.csv
+    diagnostics.json
+    report.xlsx
+    manifest.json
+\end{lstlisting}
+Existing exports are not overwritten. The ten-file bundle is published
+after all writers succeed. On Windows, the returned directory may use
+an extended-length path prefix.
+
+\begin{table}[htbp]
+\centering
+\caption{Files in a completed backtest report bundle.}
+\label{tab:report_bundle_files}
+\begin{tabular}{p{0.29\linewidth}p{0.61\linewidth}}
+\toprule
+File & Interpretation \\
+\midrule
+\path{effective_config.yaml} & Applied settings, resolved defaults and effective allocation. \\
+\path{result.json} & Complete structured result, requested/effective settings, provenance and metric policy. \\
+\path{summary.json} & Summary statistics, strategy counters and N/A reasons. \\
+\path{trades.csv} & Completed positions, with aggregated costs, funding and risk fields. \\
+\path{fills.csv} & Individual executions linked to trades, including partial exits. \\
+\path{equity_curve.csv} & Initial and hourly closing equity, cash, margin, unrealized PnL and drawdown. \\
+\path{daily_statistics.csv} & UTC daily equity, PnL, returns, trade counts and partial-day flags. \\
+\path{diagnostics.json} & Data identity, strategy diagnostics, assumptions and warnings. \\
+\path{report.xlsx} & Review workbook with parameters, results, diagnostics and charts. \\
+\path{manifest.json} & Run identity and byte sizes/SHA-256 checksums for the other nine files. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Interpret the Files Together}
+
+First compare \path{effective_config.yaml} with requested settings in
+\path{result.json}. Confirm market, direction, period, initial capital,
+costs and effective allocation. The source YAML alone does not establish
+actual exposure when a version changes sizing.
+
+Read \path{summary.json} alongside assumptions and warnings in
+\path{diagnostics.json}. Main fields include net PnL, total return,
+MDD, annualized volatility, Sharpe, completed-trade count, fees, funding,
+time exposure and liquidation count/rate. Positive funding is received;
+negative funding is paid. Buy and Hold is the hypothetical unlevered
+benchmark defined in Chapter~3, not a perpetual liquidation simulation.
+
+Use \path{trades.csv} for position-level entries, exits, holding times
+and costs; use \path{fills.csv} for individual executions. Several fills
+can belong to one completed trade, so their row counts differ. An open
+position can contribute fills, costs and unrealized PnL without appearing
+as a completed trade; its snapshot remains in the complete result when
+applicable.
+
+Inspect \path{equity_curve.csv} for the equity and drawdown path rather
+than only ending equity. \path{daily_statistics.csv} groups results by
+UTC day and flags partial days. Daily return is undefined when opening
+equity is zero. Daily aggregation does not change the hourly basis of
+volatility and Sharpe.
+
+Undefined metrics appear as JSON null, blank CSV cells or Excel N/A.
+Consult \texttt{na\_reasons} and the metric policy instead of substituting
+zero. Trades without an initial stop have no initial-risk R multiple.
+Non-applicable Bollinger middle-band fields can be null without implying
+missing price data.
+
+\subsection{Workbook and Evidence Retention}
+
+The workbook contains Summary, RiskAnalysis, Parameters, Trades, Fills,
+EquityCurve, DailyStatistics, Diagnostics and Assumptions sheets, plus
+equity and drawdown charts. Diagnostics are compact summaries; complete
+strategy time series remain in JSON. Excel numeric cells have roughly
+15 significant digits. JSON and CSV preserve decimal strings and should
+be used for exact reconciliation.
+
+Retain the complete bundle rather than only a workbook or selected
+chart. The manifest hashes the nine payload files, not itself recursively.
+Preserve an installed-version environment snapshot alongside the outputs:
+the model source fingerprint does not include third-party dependency
+source.
+
+\section{Batch Use, Maintenance and Troubleshooting}
+
+\subsection{Full-inventory Workflow}
+
+For a deliberate full-inventory experiment, choose a new output root:
+\begin{lstlisting}[language={}]
+python -m report_jobs.audit_research_scope --output outputs/research-scope
+python -m report_jobs.prepare_btc_data --output outputs/research-validation/data_snapshot.json
+python -m report_jobs.validate_backtests --workers 8 --output outputs/research-validation
+python -m report_jobs.analyze_validation --output outputs/research-validation
+python -m report_jobs.summarize_taker --output outputs/research-validation
+\end{lstlisting}
+Eight workers is illustrative, not a hardware requirement. Do not edit
+runtime code, validators, configurations or data during a batch. Resume
+with \texttt{--resume} only when input identities are unchanged; after
+intentional changes use a new root.
+
+Current batches use schema-4 report-integrity audits, not execution of
+a retired reference engine. A full success verdict requires
+\texttt{complete}, \texttt{audit\_completed} and
+\texttt{validation\_passed} to be true for the expected inventory.
+Partial analysis or a selected subset does not establish full-inventory
+success. Archived schema-3 results retain their original provenance.
+
+Analysis outputs include \path{analysis/all_config_metrics.csv},
+\path{analysis/metrics_by_version.csv} and family/version tables under
+\path{analysis/strategies/}. Separate matched comparisons from maxima
+selected from unequal grids. These files support Chapter~6; no new
+historical execution is claimed here.
+
+\subsection{Failure Handling and Local Administration}
+
+Exit code 0 means successful export or a passed check; 2 means argument,
+configuration or environment errors; 3 means database errors; 4 means
+missing or invalid market/funding data; 5 means other execution or export
+failures. User interruption returns 130. The \texttt{status} field
+distinguishes validation from completed execution when both return 0.
+
+For database failures, check service availability, host port and existing
+credentials. Missing ASFC tables require migrations using the same
+environment as execution. Missing inputs require an audit and explicit
+acquisition where needed. A funding checksum mismatch requires review
+of the pinned source and configuration, not bypassing verification.
+For export errors, check write permissions, free space and spreadsheet
+row limits. Resolve configuration failures with \texttt{--check} before
+another database-backed run.
+
+Protect local credentials, retain backups and preserve the named volume
+when stopping services. Compose \texttt{down} retains the volume unless
+volume removal is explicitly requested. Do not remove the data volume
+merely to restart the application. Operational success does not replace
+the verification and comparative analysis in Chapter~6.

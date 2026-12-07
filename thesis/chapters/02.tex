@@ -1,0 +1,483 @@
+% !TeX root = ../main.tex
+\chapter{Problem analysis}
+\label{chap:problem_analysis}
+
+This chapter establishes the background for comparing technical
+indicator-based trading strategies in cryptocurrency markets. It explains
+market mechanisms, indicator principles and the methodological limitations
+of historical backtesting. The review of related work then motivates the
+research questions and defines the scope of the comparative study.
+
+% ==================================================
+% 2.1 Cryptocurrency Market
+% ==================================================
+\section{Cryptocurrency Market}
+
+\subsection{Characteristics of the Cryptocurrency Market}
+
+Cryptocurrencies are digital assets based on cryptographic mechanisms
+and distributed ledger technology. Bitcoin is a widely studied example
+in research on technical trading rules \cite{bib:resta2020}.
+
+Cryptocurrency markets generally operate continuously, including weekends.
+Continuous trading does not, however, ensure that a selected historical
+sample represents all relevant market conditions. Substantial price
+fluctuations create both trading opportunities and financial risk.
+Strategy performance must therefore be interpreted in relation to the
+chosen market, sampling interval and evaluation period.
+
+\subsection{Spot and Perpetual Futures Trading}
+
+Spot and perpetual futures trading provide different forms of exposure
+to cryptocurrency prices. In spot trading, participants purchase or sell
+the underlying asset. A conventional long-only spot position is profitable
+when its sale proceeds exceed its purchase cost and associated expenses.
+
+Perpetual futures are derivative contracts without a predefined expiration
+date. They allow long and short exposure without ownership of the
+underlying asset. Before costs, long positions benefit from rising prices,
+whereas short positions benefit from falling prices.
+
+Funding payments help align perpetual contract prices with the underlying
+spot market. Depending on the funding rate and position direction, a
+position may pay or receive funding. Consequently, identical technical
+signals can lead to different net outcomes in spot and perpetual markets.
+
+\subsection{Leverage and Trading Costs}
+
+Leverage expresses the relationship between position notional value
+and initial margin:
+\begin{equation}
+    L = \frac{V}{M}
+    \label{eq:leverage}
+\end{equation}
+where $L$ is the leverage ratio, $V$ is the position notional value and
+$M$ is the initial margin. With the same initial margin, increasing
+leverage increases the notional exposure and the magnitude of price-driven
+profits and losses. If notional exposure is held constant instead, a
+higher leverage ratio primarily changes the margin committed to the
+position. Leverage labels alone are therefore insufficient for comparing
+risk across strategies.
+
+A leveraged position may be liquidated when its collateral no longer
+satisfies the applicable maintenance requirements. The relationship
+between leverage, margin and liquidation risk is examined by
+Cheng et al.\ \cite{bib:cheng2021}. Exact liquidation conditions depend on
+the contract and exchange rules.
+
+Trading fees, bid--ask spreads and slippage can reduce trading returns;
+perpetual funding introduces an additional signed cash flow. These effects
+must be distinguished from profits and losses caused by price changes.
+As illustrated by research on transaction costs
+\cite{bib:svogun2022}, evaluating a strategy before costs can give a
+misleading picture of its net performance. The accounting definitions
+and evaluation metrics used in this study are reserved for Chapter~3.
+
+% ==================================================
+% 2.2 Algorithmic Trading and Technical Analysis
+% ==================================================
+\section{Algorithmic Trading and Technical Analysis}
+
+\subsection{Algorithmic Trading}
+
+Algorithmic trading uses predefined computational rules to generate
+trading decisions and, where applicable, execute transactions. An
+algorithm processes market information and determines whether a position
+should be opened, maintained or closed.
+
+Explicit rules allow decisions to be applied consistently and evaluated
+repeatedly under comparable assumptions. They do not remove judgement
+from strategy design, parameter selection or interpretation of results.
+Automation itself does not establish profitability, which remains an
+empirical question about the rules and the conditions in which they
+are evaluated.
+
+\subsection{Technical Analysis and Rule-Based Strategies}
+
+Technical analysis examines historical market information, particularly
+prices and trading volumes, to identify potential trading opportunities.
+Technical indicators transform such observations into measures of price
+trends, momentum or variability \cite{bib:salkar2021}. An indicator is not
+a complete trading strategy: entry, exit, position sizing and risk rules
+must also be specified.
+
+Trading approaches can be described by their underlying principles:
+\begin{itemize}
+    \item Trend-following approaches seek to benefit from sustained
+    directional price movements.
+    \item Momentum-based approaches use the strength and direction
+    of recent price changes to inform trading decisions.
+    \item Mean reversion approaches seek to benefit from movement
+    towards a reference level after a deviation from that level.
+\end{itemize}
+
+These categories overlap. In particular, a momentum oscillator can be
+used in a reversal-oriented strategy, while a volatility-based indicator
+can support either mean reversion or trend-following rules. The trading
+logic, rather than the indicator name alone, determines the approach.
+
+% ==================================================
+% 2.3 Technical Indicator-Based Trading Strategies
+% ==================================================
+\section{Technical Indicator-Based Trading Strategies}
+
+\subsection{Relative Strength Index (RSI)}
+
+The Relative Strength Index (RSI) is a momentum
+oscillator introduced by J. Welles Wilder in 1978.
+It measures the relative magnitude of recent positive
+and negative price changes and produces a value
+between 0 and 100 \cite{bib:wilder1978}.
+
+Let $P_t$ denote the closing price at time $t$.
+The positive and negative price changes are
+defined as:
+
+\begin{equation}
+    G_t = \max(P_t-P_{t-1},0)
+\end{equation}
+
+\begin{equation}
+    D_t = \max(P_{t-1}-P_t,0)
+\end{equation}
+
+For a selected period $n$, the initial average
+gain and average loss are calculated as:
+
+\begin{equation}
+    \overline{G}_n =
+    \frac{1}{n}\sum_{i=1}^{n}G_i
+\end{equation}
+
+\begin{equation}
+    \overline{D}_n =
+    \frac{1}{n}\sum_{i=1}^{n}D_i
+\end{equation}
+
+Subsequent values are calculated using Wilder's
+smoothing method:
+
+\begin{equation}
+    \overline{G}_t =
+    \frac{(n-1)\overline{G}_{t-1}+G_t}{n}
+\end{equation}
+
+\begin{equation}
+    \overline{D}_t =
+    \frac{(n-1)\overline{D}_{t-1}+D_t}{n}
+\end{equation}
+
+The relative strength and RSI values are then
+calculated as:
+
+\begin{equation}
+    RS_t =
+    \frac{\overline{G}_t}{\overline{D}_t}
+\end{equation}
+
+\begin{equation}
+    RSI_t =
+    100-\frac{100}{1+RS_t}
+    \label{eq:rsi}
+\end{equation}
+
+When the average loss is zero and the average gain
+is positive, RSI is equal to 100. Conversely, when
+the average gain is zero and the average loss is
+positive, RSI is equal to zero.
+
+When both average values are zero, the formula
+requires an explicitly defined convention.
+
+A commonly used RSI configuration has a period of 14 and thresholds
+of 30 and 70. Values below the lower threshold are conventionally
+interpreted as oversold, while values above the upper threshold are
+interpreted as overbought \cite{bib:wilder1978}. These are reference
+settings rather than mandatory trading rules.
+
+A reversal-oriented strategy may use such conditions to identify
+potential buying or selling opportunities. An overbought or oversold
+reading does not establish that a reversal is imminent, especially
+during a sustained trend. Actual thresholds, entry rules and the
+convention for an entirely flat price history must be specified by
+the implementation; the choices used here belong to Chapter~5.
+
+\subsection{Moving Average Convergence Divergence (MACD)}
+
+MACD is a trend and momentum indicator based on exponential moving
+averages of different lengths \cite{bib:salkar2021}. For a period $n$,
+an exponential moving average is updated as
+\begin{equation}
+    EMA_t^{(n)} = \alpha P_t + (1-\alpha)EMA_{t-1}^{(n)},
+    \qquad \alpha = \frac{2}{n+1}.
+\end{equation}
+Its initial value requires a seeding convention, which affects the
+initial observations and must be specified when reproducing calculations.
+
+For fast and slow periods $f<s$, the MACD line is
+\begin{equation}
+    MACD_t = EMA_t^{(f)}-EMA_t^{(s)}.
+    \label{eq:macd}
+\end{equation}
+The signal line is an EMA of the MACD line with period $q$, and the
+histogram is their difference:
+\begin{equation}
+    Signal_t = EMA^{(q)}(MACD)_t,
+    \qquad Histogram_t = MACD_t-Signal_t.
+\end{equation}
+Common reference periods are $f=12$, $s=26$ and $q=9$.
+
+A bullish crossover occurs when the MACD line crosses above the signal
+line; a bearish crossover occurs when it crosses below. Such crossings
+can be used as trading signals \cite{bib:salkar2021}. A crossover event
+must be distinguished from a state in which one line simply remains
+above the other. Because the calculation smooths past prices, signals
+can lag price changes, and repeated crossings need not correspond to
+sustained trends.
+
+\subsection{Combined RSI and MACD Strategy}
+
+Combining RSI and MACD is one way of using information from more than
+one indicator to define a trading rule. For example, an RSI condition
+may identify a potential entry while the relative positions of the
+MACD and signal lines provide an additional confirmation condition.
+There is no single obligatory rule for combining the two indicators.
+
+An additional condition can reduce the set of eligible signals, but
+it may also delay entries or exclude profitable opportunities. Any
+benefit must therefore be assessed against the individual strategies
+under comparable conditions. The indicators are both derived from
+prices, so their combination does not by itself establish independent
+confirmation or improved predictive accuracy.
+
+\subsection{Bollinger Bands Mean Reversion Strategy}
+
+Bollinger Bands are a volatility-based technical
+indicator developed by John Bollinger. The indicator
+consists of a moving average and two bands
+positioned above and below it according to the
+standard deviation of historical prices
+\cite{bib:bollinger2001}.
+
+The middle band is calculated using a simple
+moving average (SMA):
+
+\begin{equation}
+    MB_t =
+    \frac{1}{n}\sum_{i=0}^{n-1}P_{t-i}
+\end{equation}
+
+For a window of $n$ closing prices, the population standard deviation is
+
+\begin{equation}
+    \sigma_t =
+    \sqrt{
+        \frac{1}{n}
+        \sum_{i=0}^{n-1}(P_{t-i}-MB_t)^2
+    }
+\end{equation}
+
+The upper and lower bands are defined as:
+
+\begin{equation}
+    UB_t = MB_t+k\sigma_t
+\end{equation}
+
+\begin{equation}
+    LB_t = MB_t-k\sigma_t
+\end{equation}
+
+where $n$ denotes the calculation period and $k$
+represents the standard deviation multiplier.
+
+A commonly used configuration consists of a
+20-period moving average and a standard deviation
+multiplier of two \cite{bib:bollinger2001}.
+
+The band width equals $2k\sigma_t$: it widens as the dispersion of
+prices in the rolling window increases. This price-based standard
+deviation differs from the standard deviation of account returns
+used to evaluate a strategy.
+
+A mean reversion rule assumes that a deviation from the moving average
+may be followed by movement towards it. Prices near or beyond an outer
+band may therefore be used to identify potential entries, with a
+separately defined rule specifying when to exit. Neither contact with
+a band nor a move outside it guarantees a reversal; prices may remain
+near an outer band during a sustained trend. Indicator construction
+must consequently be distinguished from the particular entry and exit
+rules described in Chapter~5.
+
+% ==================================================
+% 2.4 Backtesting and Performance Evaluation
+% ==================================================
+\section{Backtesting and Performance Evaluation}
+
+\subsection{Historical Backtesting}
+
+Backtesting evaluates trading rules on historical data under explicit
+simulation assumptions. The result describes simulated performance
+rather than an exact reconstruction of trades that could have been
+executed in the market.
+
+Historical data are often represented by candlesticks containing open,
+high, low and close prices and trading volume (OHLCV) for each interval.
+A backtest processes observations chronologically and records simulated
+transactions and changes in account equity without committing actual
+trading capital.
+
+A comparison intended to isolate strategy differences should hold
+non-strategy inputs constant, including the evaluation period, initial
+capital, market, sampling interval, costs and execution rules. When
+market type, leverage or position sizing is deliberately varied, these
+changes must be treated as experimental factors rather than attributed
+to the signal rule alone.
+
+Buy and Hold, in which an asset is purchased and held over the evaluation
+period, provides a useful benchmark in Bitcoin studies
+\cite{bib:resta2020}. Its allocation and cost assumptions must be stated
+so that benchmark and strategy returns can be interpreted consistently.
+Profitability must also be considered alongside risk and trading
+activity; the detailed metric definitions are reserved for Chapter~3.
+
+% Detailed performance/risk definitions are preserved in
+% thesis/02-relocation-notes.md for integration into Chapter 3.
+
+\subsection{Limitations of Backtesting}
+
+Backtest overfitting arises when repeated choices of parameters or
+trading rules adapt too closely to a historical sample. This includes
+selection among strategy versions as well as numerical parameter
+searches. The analysis of overfitting by Bailey et al.\
+\cite{bib:bailey2017} motivates caution when interpreting the best
+result from many tested alternatives.
+
+Look-ahead bias occurs when a simulated decision or execution uses
+information unavailable at the relevant time. For example, a rule based
+on a completed candle cannot use its final close before that candle
+has ended. The assumed execution time must also be consistent with
+when the signal becomes available.
+
+OHLC data do not reveal the full sequence of price movements within a
+candle. If both a stop-loss and a take-profit level lie within its
+range, their order of occurrence may be unknown. A simulator must make
+this ambiguity explicit rather than treat an assumed intrabar path as
+an observed market event.
+
+Results also depend on assumptions about fees, slippage, liquidity,
+funding and order execution. Research on transaction costs
+\cite{bib:svogun2022} shows why gross and net results must be separated.
+A consistent simulator can still be an imperfect model of exchange
+execution; agreement between implementations is not proof of market
+realism.
+
+Market conditions change over time, and selecting a strategy on one
+period does not establish performance on unseen data. In-sample
+comparison, implementation verification and out-of-sample evaluation
+answer different questions. Improvements observed during strategy
+development must be interpreted within the limits of the selected
+sample and assumptions. The study-specific consequences of these
+limitations belong to the discussion in Chapter~6.
+
+% ==================================================
+% 2.5 Related Work and Problem Statement
+% ==================================================
+\section{Related Work and Problem Statement}
+
+\subsection{Review of Existing Studies}
+
+Existing studies examine both the construction of indicator-based
+rules and the conditions under which their performance is evaluated.
+Salkar et al.\ \cite{bib:salkar2021} investigate technical indicators
+and their combinations, including RSI and MACD, for algorithmic trading.
+Nagaria et al.\ \cite{bib:nagaria2023} address backtesting and profitability
+analysis of algorithmic trading strategies. These works provide context
+for rule-based strategy design; their results do not establish the
+performance of the particular cryptocurrency rules implemented here.
+
+Resta et al.\ \cite{bib:resta2020} compare trend-following and mean
+reversion rules on daily and five-minute Bitcoin data. In their sample,
+Buy and Hold performs best among the examined intraday alternatives,
+whereas simple moving averages perform best on daily data. This
+contrast illustrates why the sampling interval is part of the
+experimental definition.
+
+Gerritsen et al.\ \cite{bib:gerritsen2020} examine technical trading
+rules in the Bitcoin market. Hudson and Urquhart
+\cite{bib:hudson2021} extend the investigation across cryptocurrency
+markets and report no Bitcoin predictability in their out-of-sample
+period despite favourable historical results. Zatwarnicki et al.\
+\cite{bib:zatwarnicki2023} focus on RSI signals in cryptocurrency markets,
+providing a more specific context for evaluating indicator interpretation.
+
+Svogun and Baz{\'a}n-Palomino \cite{bib:svogun2022} study transaction
+costs and bubble periods. They find fewer profitable rules after costs,
+with outcomes varying across cryptocurrencies and sampling frequencies.
+Deprez and Fr{\"o}mmel \cite{bib:deprez2024} account for transaction costs,
+multiple testing and out-of-sample performance when selecting rules
+and constructing portfolios. They find that selected portfolios can
+outperform Buy and Hold out of sample, particularly in risk--return
+terms. This result concerns their selection procedure and portfolios;
+it is not evidence that an arbitrary individual rule will outperform.
+
+Cheng et al.\ \cite{bib:cheng2021} examine leverage, margin and liquidation
+in Bitcoin futures markets. Their work complements the strategy
+literature by highlighting risks associated with leveraged exposure.
+
+Taken together, the studies identify several dimensions that must be
+kept distinct: sampling frequency \cite{bib:resta2020}, trading costs
+\cite{bib:svogun2022}, and selection and out-of-sample evaluation
+\cite{bib:deprez2024}. Differences in these dimensions prevent reported
+returns from being treated as directly interchangeable measurements.
+The present study uses a declared protocol and controlled comparisons
+to examine a limited set of strategy families.
+
+\subsection{Research Problem and Contribution}
+
+The research problem is the comparative evaluation of selected
+technical indicator-based strategy families in the cryptocurrency
+market. The objective is to identify differences in historical
+profitability, financial risk and trading activity under explicit
+simulation assumptions.
+
+The study considers four strategy families:
+\begin{itemize}
+    \item an RSI-based strategy;
+    \item a MACD-based strategy;
+    \item a combined RSI and MACD strategy;
+    \item a Bollinger Bands mean reversion strategy.
+\end{itemize}
+
+RSI and MACD provide individual references against which their
+combination can be assessed. Bollinger Bands introduce a rule based
+on deviations from a volatility-dependent price envelope. These
+choices support comparison of different signal constructions without
+assuming that the families represent mutually exclusive trading styles.
+
+The scope is Bitcoin spot and perpetual futures on historical one-hour
+data, with perpetual leverage settings from $1\times$ to $5\times$.
+Not every strategy version supports every market or direction. The
+precise configuration inventory and experimental conditions belong
+to Chapter~6; implementation and version-specific rules belong to
+Chapter~5.
+
+The main research questions are:
+\begin{enumerate}
+    \item Under common comparison conditions, how do the four strategy
+    families differ in historical net profitability and financial risk?
+    \item How does combining RSI and MACD change returns, drawdown,
+    trading frequency and costs relative to the individual strategies?
+    \item How do spot and perpetual market conditions, leverage and
+    position sizing affect performance when differences in notional
+    exposure are taken into account?
+    \item How do selected rule modifications affect performance in
+    matched comparisons between strategy versions?
+\end{enumerate}
+
+The contribution is a structured historical comparison using a common
+backtesting environment, documented assumptions and explicit controls
+for the factors being compared. The study evaluates established
+indicators and changes to trading rules rather than proposing a new
+indicator. Its conclusions concern the selected historical sample;
+they do not establish future profitability or constitute an
+out-of-sample validation of rules selected during development.

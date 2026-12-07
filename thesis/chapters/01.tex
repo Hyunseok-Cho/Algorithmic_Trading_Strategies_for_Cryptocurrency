@@ -1,0 +1,109 @@
+% !TeX root = ../main.tex
+\chapter{Introduction}
+
+
+
+Financial markets provide opportunities for individuals and
+institutions to invest their capital in various assets.
+Among these markets, the cryptocurrency market has emerged
+as an alternative investment environment characterized by
+technological development, accessibility, continuous
+operation, and substantial price volatility. Unlike
+traditional stock markets, cryptocurrency markets operate
+24 hours a day, 7 days a week, allowing trading activities
+to take place at any time. However, rapid price fluctuations
+and continuous market activity create challenges for traders
+when monitoring market conditions and making trading
+decisions.
+
+To support trading decisions, technical analysis is widely
+used to examine historical market data, such as asset prices
+and trading volumes. Technical indicators, including the
+Relative Strength Index (RSI), Moving Average Convergence
+Divergence (MACD), and Bollinger Bands, help traders identify
+market trends, measure momentum and volatility, and
+recognize potential trading opportunities. By defining
+specific entry and exit conditions based on these indicators,
+traders can develop rule-based trading strategies. These
+strategies can also be implemented as algorithms that
+generate trading signals without requiring continuous
+manual analysis.
+
+Although numerous technical indicators and trading
+strategies are publicly available, their performance may
+vary depending on market conditions, indicator parameters,
+and trading rules. A strategy that performs well under
+certain conditions may produce different results in another
+market environment. Its performance may also change when
+trading rules are modified or leverage is introduced.
+Moreover, a high return does not necessarily indicate that
+a strategy is effective, since potential losses and trading
+risks must also be considered. A comparison under consistent
+backtesting conditions is therefore necessary to understand
+the profitability, risk characteristics, and limitations
+of the selected strategies.
+
+The main objective of this thesis is to implement, backtest,
+and compare 4 technical indicator-based trading strategies
+in the cryptocurrency market: an RSI-based strategy,
+a MACD-based strategy, a combined RSI and MACD strategy,
+and a Bollinger Bands mean reversion strategy.
+The study examines how these strategies perform when
+applied to the same historical market data under consistent
+trading conditions. Different versions of each strategy
+are developed and evaluated to investigate how modifications
+to trading rules affect their performance. The analysis
+also examines the differences between spot and futures
+trading, including the impact of leverage on profitability
+and risk.
+
+The scope of this thesis covers the implementation,
+iterative refinement, and performance evaluation of the
+selected trading strategies through historical backtesting.
+The strategies are implemented in Python and executed
+through a command-line interface (CLI). Historical Bitcoin
+(BTC) market data with a 1-hour candlestick interval are
+obtained from Binance, one of the largest cryptocurrency
+exchanges by trading volume. The experiments cover both
+spot and futures trading, with leverage ranging from
+1$\times$ to 5$\times$ in the futures market.
+
+Strategy performance is evaluated using quantitative
+metrics, including total return, Sharpe ratio, final equity,
+profit and loss (PnL), maximum drawdown, win rate, number
+of trades, average gain, average loss, volatility, and
+additional risk measures. Charts and tables are used to
+visualize the results and support the comparative analysis.
+Transaction fees are configured based on the fee structure
+of Binance, while slippage assumptions are introduced
+to approximate realistic trading conditions. The study
+focuses on historical backtesting and does not include
+live trading or the development of a fully automated
+trading system.
+
+The author's contribution consists of the selection and
+implementation of the trading strategies, the definition
+and refinement of their entry and exit rules, and the
+development of a Python-based backtesting environment.
+Multiple versions of the strategies are evaluated to
+examine the effects of individual modifications on their
+performance. The author also prepares the historical
+market data, defines the experimental conditions, conducts
+the backtests, and analyzes the results. Rather than
+introducing new technical indicators, this thesis
+investigates the performance of existing indicator-based
+strategies and evaluates how changes in trading rules,
+market types, and leverage affect their profitability
+and risk.
+
+% The description of the thesis structure will be added
+% once all chapters have been finalized.
+
+\begin{itemize}
+\item introduction into the problem domain
+\item settling of the problem in the domain
+\item objective of the thesis 
+\item scope of the thesis
+\item short description of chapters
+\item clear description of contribution of the thesis's author – in case of more authors table with enumeration of contribution of authors
+\end{itemize}

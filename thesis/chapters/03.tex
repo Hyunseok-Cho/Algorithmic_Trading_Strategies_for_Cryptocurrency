@@ -1,0 +1,445 @@
+% !TeX root = ../main.tex
+\chapter{Requirements and tools}
+\label{chap:requirements_tools}
+
+This chapter defines the requirements for a reliable comparison of the
+selected trading strategies, the evaluation metrics and the tools used
+to implement the research environment. Functional requirements describe
+the operations needed to conduct the study. Greater emphasis is placed
+on non-functional requirements because numerical correctness, consistent
+conditions and reproducibility determine whether the comparison can be
+interpreted meaningfully. The requirements are acceptance criteria;
+verification results and experimental findings belong to Chapter~6.
+
+\section{Functional Requirements}
+\label{sec:functional_requirements}
+
+The system supports historical research rather than live order execution.
+Its essential functions are as follows:
+\begin{description}
+    \item[FR1: Prepare research inputs.]
+    Collect and store supported Bitcoin hourly candles and perpetual
+    funding data, and load a specified evaluation interval together with
+    the warmup observations required by the indicators.
+    \item[FR2: Configure and execute strategies.]
+    Load a validated configuration, select a strategy family and version,
+    and execute the supported market, direction, leverage and protection
+    settings through a common backtest engine. The scope includes four
+    families and 18 versions; support for a setting is version-specific.
+    \item[FR3: Model account evolution.]
+    Simulate fills, position sizing, fees, slippage, perpetual funding,
+    protective exits and liquidation according to declared assumptions.
+    Record trades, fills and account equity separately.
+    \item[FR4: Produce research evidence.]
+    Calculate performance and risk statistics and export per-configuration
+    results, applied settings and provenance in machine-readable and
+    spreadsheet formats for subsequent controlled comparison.
+\end{description}
+
+Spot configurations are long-only at $1\times$ leverage. Perpetual
+configurations support the permitted directional modes and leverage
+from $1\times$ to $5\times$, using one isolated position at a time.
+A configuration need not support every combination. Installation,
+execution commands and the output file layout are covered in Chapter~4.
+
+\section{Non-functional Requirements}
+\label{sec:nonfunctional_requirements}
+
+The following requirements concern the trustworthiness of the research
+process. Each includes a verification method so that it can be assessed
+without relying on a claim that the software merely runs successfully.
+
+\subsection{NFR1: Consistent Comparison Conditions}
+
+Comparisons intended to isolate strategy rules shall use the same
+input period, initial equity, market, direction, cost assumptions,
+execution model and sizing policy except for the factor being examined.
+Requested and effective allocation shall be distinguished when a strategy
+changes its sizing. Equal leverage labels shall not be treated as equal
+notional exposure. Unequal search grids shall not be ranked solely by
+their maximum observed return.
+
+Verification consists of inspecting applied configurations and grouping
+results into matched comparisons. Deliberate changes of market, direction
+or sizing must be identified as experimental factors in Chapter~6.
+
+\subsection{NFR2: Causal and Deterministic Execution}
+
+A decision shall use only information available at its decision time.
+Warmup observations shall initialize indicators without generating
+trades, and completed-bar signals shall execute no earlier than the
+next candle open. Each run shall use a fresh strategy instance. Identical
+ordered inputs, effective settings and implementation shall reproduce
+the numerical trading results; run identifiers and creation times need
+not be identical.
+
+Verification uses hand-designed signal sequences, future-data perturbation
+checks, warmup boundaries and duplicate-callback tests. Gap handling and
+ambiguous intrabar risk ordering shall be explicit, rather than presented
+as observed tick-level execution.
+
+\subsection{NFR3: Input Validity and Completeness}
+
+Accepted candles shall have valid OHLC bounds, finite positive prices,
+nonnegative volume and unique ascending UTC hourly timestamps. Coverage
+shall include both the evaluation interval and required warmup. The
+interval shall include its start and exclude its end. Missing or malformed
+observations shall cause an error rather than silent filling or removal.
+
+Strict perpetual funding shall match an explicit expected event schedule
+and require the historical settlement mark prices. An explicitly selected
+zero-funding assumption shall not be described as proof that historical
+funding was zero. Verification uses invalid-input and coverage tests,
+database constraints and data-snapshot audits. Configuration validation
+alone cannot establish dataset completeness.
+
+\subsection{NFR4: Numerical and Accounting Correctness}
+
+Prices, quantities and monetary calculations shall preserve decimal
+inputs. The implementation uses a local 50-digit Decimal context with
+half-even rounding, while cash settlement uses 12 decimal places. Account
+PnL shall reconcile with price PnL, costs, signed funding and the declared
+isolated-loss adjustment, with settlement residuals reported separately.
+Partial exits shall remain linked to their original position.
+
+Verification uses hand-calculated reference cases, long and short
+positions, partial exits, funding events and liquidation boundaries.
+Changes to the caller's decimal context shall not alter the protected
+calculations. Numerical consistency does not establish that the
+simplified liquidation model matches an exchange in every detail.
+
+\subsection{NFR5: Reproducibility and Provenance}
+
+A retained result shall identify its requested and effective configuration,
+resolved strategy parameters, ordered input-data fingerprint and production
+source fingerprint. Version-control metadata shall be recorded when
+available. Exact dependency versions shall be retained with the research
+environment because the production source hash does not include
+third-party dependency source.
+
+Verification consists of binding reports to their data and configuration
+identities, checking saved metadata and reproducing selected numerical
+outputs. Missing version-control metadata outside a checkout shall not
+be replaced by an invented revision. Acquisition and execution are
+separate operations, so a backtest need not download fresh market data.
+
+\subsection{NFR6: Report Integrity and Traceability}
+
+Every summary shall be traceable to the associated trades, fills and
+equity observations. Each export shall retain a complete result bundle
+and checksums for its payload files. Existing exports shall not be
+overwritten. A bundle shall be published only after all writers succeed;
+a failed export shall not appear as a complete result.
+
+Verification checks file identities, checksums, trade--fill links and
+accounting reconciliation, and exercises failed exports. Directory-based
+publication prevents a partial bundle from being advertised as complete;
+it is not a guarantee of durability after power loss.
+
+\subsection{NFR7: Explicit Metric Definitions and Undefined Values}
+
+All metrics shall state their observation basis, units, annualization
+convention and applicability conditions. Completed-trade statistics shall
+be distinguished from account-level statistics. An undefined ratio shall
+remain undefined rather than being replaced with zero or infinity.
+
+Verification compares calculations with independent numerical references
+and checks empty, constant-equity and zero-denominator cases. JSON and
+CSV shall retain exact decimal representations; Excel is a presentation
+format with lower numeric precision. Reporting conventions shall be
+consistent across strategy families.
+
+\subsection{NFR8: Transparent Assumptions and Research Scope}
+
+Execution assumptions, unsupported exchange mechanisms and selection
+limits shall accompany interpretation of the results. Historical agreement
+with a reference simulator, current report-integrity audits and
+out-of-sample evaluation shall be treated as distinct evidence. Synthetic
+test data shall not be presented as historical market observations.
+
+Verification reviews the scope and provenance of every reported check.
+The study shall not claim live execution accuracy, statistical significance
+or future profitability from an in-sample parameter search alone. The
+protocol and study-specific limitations are presented in Chapter~6.
+
+\section{Evaluation Metrics and Conventions}
+\label{sec:evaluation_metrics}
+
+The following definitions provide the evaluation framework moved from
+Chapter~2. They describe the implemented account and reporting conventions,
+with the average-win/average-loss ratio explicitly identified as a derived
+comparison measure. No single metric is sufficient to establish strategy
+quality. All monetary values are expressed in USDT unless stated otherwise.
+
+\subsection{Profit and Loss and Total Return}
+
+Let $E_0>0$ denote initial account equity and $E_T$ final equity. With no
+external deposits or withdrawals, account net PnL is
+\begin{equation}
+    P_{\mathrm{net}} = E_T-E_0
+    = G_{\mathrm{real}}+U_T-F+\Phi+\varepsilon,
+    \label{eq:net_profit}
+\end{equation}
+where $G_{\mathrm{real}}$ is realized gross PnL including the model's
+isolated-loss adjustment, $U_T$ is final unrealized PnL, $F$ is all booked
+fees, $\Phi$ is signed funding received minus funding paid, and
+$\varepsilon$ is the reported settlement-rounding residual. Slippage is
+already incorporated in fill prices and shall not be subtracted again.
+The adjustment limits modeled losses to isolated collateral; it is not
+additional market profit.
+
+Total return, also referred to here as return on investment (ROI), is
+\begin{equation}
+    ROI = \frac{E_T-E_0}{E_0}\times100\%.
+    \label{eq:roi}
+\end{equation}
+It measures full-period account performance, not an annualized return
+or a return on individual trade margin. Open positions contribute
+unrealized PnL to equity without an assumed future exit fee. Completed
+trade net PnL instead aggregates that trade's adjusted price PnL, fees
+and signed funding. The report's realized-account PnL subtracts all
+booked fees and includes all booked funding, even when some belong to
+a position still open; it is therefore not necessarily the sum of
+completed-trade net PnL.
+
+\subsection{Hourly Returns and Volatility}
+
+For successive account-equity observations, define
+\begin{equation}
+    r_t = \frac{E_t}{E_{t-1}}-1, \qquad t=1,\ldots,N.
+\end{equation}
+The series includes the initial equity and every evaluation candle close.
+All evaluation hours, including hours without a position, contribute;
+warmup hours do not. At least two hourly returns and a positive starting
+equity for every return are required.
+
+With $\overline r$ denoting the arithmetic mean, sample standard deviation
+and annualized volatility are
+\begin{equation}
+    s_r = \sqrt{\frac{1}{N-1}\sum_{t=1}^{N}(r_t-\overline r)^2},
+    \qquad
+    \sigma_{\mathrm{annual},\%}=s_r\sqrt{8760}\times100\%.
+    \label{eq:volatility}
+\end{equation}
+The fixed convention is 365 days of 24 hours, including for samples
+spanning a leap year. This is account-return variability after modeled
+costs, funding and loss adjustments, not market-price volatility or the
+population standard deviation used in Bollinger Bands. Volatility does
+not distinguish favourable from adverse fluctuations.
+
+\subsection{Sharpe Ratio}
+
+The historical Sharpe ratio measures mean differential return per unit
+of its variability \cite{bib:sharpe1994}. In this implementation the
+benchmark is a constant hourly risk-free return obtained from the
+configured effective annual fraction $r_{f,a}>-1$:
+\begin{equation}
+    r_{f,h}=(1+r_{f,a})^{1/8760}-1,
+    \qquad d_t=r_t-r_{f,h}.
+\end{equation}
+Since the benchmark is constant, $s_d=s_r$, and the annualized statistic is
+\begin{equation}
+    SR_{\mathrm{annual}}=\sqrt{8760}\frac{\overline d}{s_r}.
+    \label{eq:sharpe}
+\end{equation}
+The default annual benchmark is zero. It changes the reporting comparison
+but does not credit interest to idle cash. Sharpe is dimensionless.
+Square-root annualization assumes uncorrelated returns
+\cite{bib:sharpe1994}; it is a common reporting convention, not a test
+that the assumption holds or a forecast of stable annual performance.
+
+\subsection{Maximum Drawdown}
+
+The running equity peak and fractional drawdown are
+\begin{equation}
+    H_t=\max_{0\leq i\leq t}E_i,
+    \qquad DD_t=\frac{H_t-E_t}{H_t}.
+\end{equation}
+Maximum drawdown is
+\begin{equation}
+    MDD=\max_{0\leq t\leq N}DD_t\times100\%.
+    \label{eq:mdd}
+\end{equation}
+Initial equity is included in the running peak. The implementation uses
+stored hourly closing equity rather than intrabar equity extremes.
+A higher MDD indicates a deeper recorded decline from a previous peak;
+it does not describe the probability of a future loss.
+
+\subsection{Completed Trades, Win Rate and Payoff}
+
+A completed trade is one position from its original entry until full
+closure. Partial exits contribute to the same trade; fills are separate
+execution records. Let $N_c$ be the completed-trade count and $N_w$ the
+number with positive net PnL. Win rate is
+\begin{equation}
+    WR=\frac{N_w}{N_c}\times100\%.
+    \label{eq:win_rate}
+\end{equation}
+Breakeven trades are included in $N_c$ but not $N_w$. Open positions are
+excluded from completed-trade counts but still affect account equity,
+costs and exposure. Trade count helps explain turnover and cost sensitivity;
+it is not a count of statistically independent observations.
+
+For comparison, the realized average-win/average-loss ratio can be derived
+from the report's mean winning and losing net PnL:
+\begin{equation}
+    RR_{\mathrm{payoff}}=
+    \frac{\overline P_{\mathrm{win}}}{|\overline P_{\mathrm{loss}}|}.
+    \label{eq:reward_risk}
+\end{equation}
+This derived ratio is not a separately exported summary field. It differs
+from the implemented profit factor,
+\begin{equation}
+    PF=\frac{\sum_{j:p_j>0}p_j}{|\sum_{j:p_j<0}p_j|},
+\end{equation}
+where $p_j$ is completed-trade net PnL. A high win rate or large payoff
+ratio alone does not establish profitability. Planned take-profit/stop-loss
+ratios and initial-risk R multiples are separate concepts.
+
+\subsection{Initial Risk and R Multiples}
+
+At entry, let $Q_j$ be original position quantity, $P_{e,j}$ the actual
+entry fill price and $s_j$ the configured initial stop-loss percentage.
+The initial risk amount, its account-equity percentage and realized
+R multiple are
+\begin{align}
+    I_j &= Q_jP_{e,j}\frac{s_j}{100},\\
+    I_{j,\%} &= \frac{I_j}{E_{\mathrm{before},j}}\times100\%,\\
+    R_j &= \frac{p_j}{I_j}.
+\end{align}
+The original quantity and stop are frozen at entry, including for a trade
+with partial exits. The risk denominator excludes fees and funding,
+whereas net PnL includes them. Gaps and costs can produce losses below
+$-1R$; liquidation can occur before a distant stop. Initial risk is not
+a guaranteed maximum loss. With leverage, the planned risk percentage
+can exceed 100\% without predicting that the isolated account will
+actually lose more than its collateral. Without an initial stop, risk
+and R fields are undefined; risk is not inferred from observed losses.
+
+\subsection{Exposure and Liquidation Frequency}
+
+Time exposure is defined by
+\begin{equation}
+    Exposure=\frac{T_{\mathrm{position\ open}}}{T_{\mathrm{evaluation}}}
+    \times100\%.
+\end{equation}
+It includes any remaining open position and is not weighted by quantity,
+allocation or leverage. Intrabar exits use the model's approximated
+timestamp. This measure complements, but does not replace, analysis of
+notional exposure.
+
+If $N_{\mathrm{liq}}$ completed trades are marked as liquidated, then
+\begin{equation}
+    LiquidationRate=\frac{N_{\mathrm{liq}}}{N_c}\times100\%.
+\end{equation}
+This is the fraction of completed trades liquidated in the simulation,
+not a percentage of capital lost or an estimated future liquidation
+probability. The term risk rate is not used as an additional undefined
+metric: initial-risk percentage and liquidation frequency describe
+different quantities and are reported separately.
+
+\subsection{Benchmark and Supplementary Measures}
+
+The implemented Buy and Hold benchmark uses the same trade-price data,
+effective allocation, entry and exit fees and adverse slippage. It is an
+unlevered long hold without funding or liquidation, even when associated
+with a perpetual run. It is therefore a hypothetical reference, not a
+model of a leveraged perpetual position. Excess return is strategy return
+minus benchmark return in percentage points; comparisons must check
+whether benchmark allocations are the same.
+
+The reports also provide Sortino and Calmar ratios as supplementary
+statistics. Sortino uses mean hourly excess return divided by the root
+mean square of negative hourly excess returns, with zero contributions
+from other hours, and is scaled by $\sqrt{8760}$. Calmar divides compound
+annual account return by maximum drawdown using consistent percentage
+units. In this implementation, compound annual return and Calmar require
+at least 365 days and positive final equity; Calmar additionally requires
+nonzero drawdown. Their use does not replace the primary profitability,
+drawdown, turnover and cost comparisons.
+
+\subsection{Undefined Values and Interpretation}
+
+No completed trades means zero trade count but undefined win rate and
+liquidation rate. The payoff ratio requires both winning and losing
+trades; profit factor requires nonzero total losses. A valid constant
+return series has zero volatility and undefined Sharpe. Insufficient
+observations or returns starting from nonpositive equity make full-period
+return-risk statistics undefined. A final return of $-100\%$ can be valid,
+but later returns starting from zero equity cannot be calculated and
+shall not be silently dropped. Sortino requires nonzero downside
+deviation, and trades without stops have no initial-risk R multiple.
+
+Undefined values are retained as JSON null, blank CSV cells and Excel
+N/A, accompanied by reasons where supplied by the report. N/A shall not
+be interpreted as zero risk or poor performance. Full-period return,
+annualized statistics and trade-level ratios shall remain distinct
+throughout the comparative analysis.
+
+\section{Tools and Their Roles}
+\label{sec:research_tools}
+
+Tool choices support explicit calculations, persistent inputs and
+inspectable evidence. The implemented environment uses the following:
+\begin{description}
+    \item[Python and Decimal.]
+    Python 3.12 or later provides the execution environment. Decimal is
+    used for indicator, execution and accounting calculations so that
+    external decimal values can be preserved without binary floating-point
+    conversion in the numerical core.
+    \item[PostgreSQL and data access.]
+    PostgreSQL stores candles and funding records with exact numeric
+    fields and timezone-aware timestamps. SQLAlchemy and psycopg provide
+    database access; Alembic manages schema migrations. CCXT supplies
+    public Binance market-data requests during explicit acquisition,
+    without live order execution.
+    \item[Configuration and reporting.]
+    YAML files separate experimental settings from code. PyYAML loads
+    configurations and Pydantic validates typed inputs and results.
+    JSON and CSV support exact, inspectable exports; openpyxl creates
+    Excel workbooks and charts for review.
+    \item[Verification and version control.]
+    pytest supports automated behavioural and integration checks.
+    Ruff checks lint and formatting, and strict mypy checks types.
+    Git records source revisions, while the repository's GitHub Actions
+    workflow defines automated checks. Workflow configuration is not
+    itself evidence that a particular remote run passed. Docker Compose
+    provides a documented PostgreSQL service configuration.
+\end{description}
+
+The dependency ranges are declared in the project configuration;
+reproduction of a particular experiment also needs the installed-version
+snapshot. Detailed installation steps and hardware/software prerequisites
+belong to Chapter~4, rather than this account of tool responsibilities.
+
+\section{Research Workflow and Verification Plan}
+\label{sec:research_workflow_plan}
+
+The researcher is the primary user. The essential use cases are preparing
+a validated dataset, executing a configured experiment and reviewing
+traceable results. These are represented by the following workflow:
+\begin{enumerate}
+    \item Prepare a closed-candle and funding snapshot; validate coverage
+    and record its identity before evaluating strategies.
+    \item Define the comparison factors, cost model, sizing policy and
+    evaluation metrics. Validate every selected configuration and retain
+    its effective settings.
+    \item Verify indicators, signals, execution, account reconciliation
+    and metric edge cases using deterministic examples. Use separate
+    database integration checks for persistence and retrieval.
+    \item Run the selected historical configurations through the common
+    engine. Retain independent result bundles and audit their integrity
+    before combining results.
+    \item Analyse matched comparisons and full-grid distributions
+    separately, interpret costs and exposure alongside returns, and
+    document selection effects and model limitations.
+\end{enumerate}
+
+This sequence links FR1 to data-validity checks, FR2 to configuration
+and causal-execution checks, FR3 to accounting and risk checks, and FR4
+to metric and report-integrity checks. It is a plan for obtaining and
+assessing evidence, not a declaration that all checks or additional
+experiments have been completed. Chapter~6 records the evidence actually
+available, including the distinction between historical reference
+comparisons and current integrity audits. The development sample shall
+not be retrospectively labelled as an untouched out-of-sample test.
