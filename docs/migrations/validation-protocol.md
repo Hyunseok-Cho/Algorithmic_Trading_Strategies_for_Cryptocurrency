@@ -6,9 +6,11 @@ RSI, MACD, RSI+MACD and Bollinger mean reversion only.
 
 ## Fixed experiment
 
-- 2,827 unique configurations after the approved runtime-scope audit.
-  The 965-case baseline is retained; 1,798 V5 grid cases and 64 supported historical
-  Bollinger comparisons are added. See runtime-scope-audit.md for exact decisions.
+- 2,779 unique configurations after applying the seminar's version definitions.
+  The 965-case baseline is retained; 1,798 RSI+MACD V5 grid cases and 16 full-allocation
+  Bollinger V1 fixed-middle cases are added. Historical matched-allocation comparisons
+  for Bollinger V1-V4 are excluded; matched sizing belongs to V5/V6.
+  See runtime-scope-audit.md for exact decisions and historical validation scope.
 - Common warmup: 100 hourly bars, starting 2023-12-27 20:00 UTC.
 - Initial equity: 1,000 USDT; retain each strategy's direction, leverage, SL/TP
   and version-specific parameters. V6 matched-notional sizing remains intentional.

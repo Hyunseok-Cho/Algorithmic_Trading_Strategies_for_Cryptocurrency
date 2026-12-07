@@ -7,11 +7,46 @@ from pathlib import Path
 import pytest
 import yaml
 
-from report_jobs.audit_research_scope import normalize, original_request, portable, semantic_digest
+from report_jobs.audit_research_scope import (
+    normalize,
+    original_request,
+    portable,
+    research_scope_exclusion,
+    semantic_digest,
+)
 from report_jobs.validation_state import file_digest
 from settings import load_config, read_yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("version", ["v1", "v2", "v3", "v4"])
+def test_pre_matched_bollinger_scope_keeps_full_allocation(version: str) -> None:
+    values = dict(strategy_id="bollinger_mr", strategy_version=version, allocation_pct="50")
+    assert research_scope_exclusion(values) is not None
+    assert research_scope_exclusion(values | {"allocation_pct": "100"}) is None
+    for path in (ROOT / "backtest_configs/bollinger_mr" / version).glob("*.yaml"):
+        assert str(read_yaml(path)["allocation_pct"]) == "100", path
+
+
+@pytest.mark.parametrize("version", ["v5", "v6"])
+def test_matched_bollinger_versions_remain_in_scope(version: str) -> None:
+    assert (
+        research_scope_exclusion(
+            dict(strategy_id="bollinger_mr", strategy_version=version, allocation_pct="50")
+        )
+        is None
+    )
+
+
+def test_bollinger_v1_keeps_fixed_and_dynamic_with_same_sizing() -> None:
+    directory = ROOT / "backtest_configs/bollinger_mr/v1"
+    paths = list(directory.glob("*.yaml"))
+    assert len(paths) == 32
+    assert len(list(directory.glob("*_fixed.yaml"))) == 16
+    assert not list(directory.glob("*_a*.yaml"))
+    modes = [read_yaml(path)["strategy_parameters"]["exit_middle"] for path in paths]
+    assert modes.count("fixed") == modes.count("dynamic") == 16
 
 
 def test_v5_common_grid_covers_all_1800_legacy_combinations() -> None:

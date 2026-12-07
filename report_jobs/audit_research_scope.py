@@ -64,6 +64,17 @@ def semantic_digest(config: BacktestConfig) -> str:
     )
 
 
+def research_scope_exclusion(values: dict[str, Any]) -> str | None:
+    # Seminar version definitions reserve matched-notional sizing for V5/V6.
+    if (
+        values.get("strategy_id") == "bollinger_mr"
+        and values.get("strategy_version") in ("v1", "v2", "v3", "v4")
+        and Decimal(str(values.get("allocation_pct", 100))) != 100
+    ):
+        return "Historical sizing comparison outside the seminar's Bollinger V1-V4 scope"
+    return None
+
+
 def portable(config: BacktestConfig, schedule_hash: str) -> dict[str, Any]:
     values = config.model_dump(mode="json")
     values.update(expected_funding_times=None, funding_schedule_source=None)
@@ -118,6 +129,8 @@ def audit(root: Path, output: Path, *, materialize: str = "none") -> dict[str, A
             "BTC/USDT:USDT",
         ):
             record.update(status="excluded", reason="Outside approved BTC/four-family scope")
+        elif reason := research_scope_exclusion(values):
+            record.update(status="excluded", reason=reason)
         else:
             try:
                 config = normalize(values, schedule, profile)
@@ -250,7 +263,7 @@ def audit(root: Path, output: Path, *, materialize: str = "none") -> dict[str, A
                     + f"_lock{lock}"
                 )
             else:
-                stem += f"_{config.strategy_parameters.get('exit_middle', 'dynamic')}_a{str(config.allocation_pct).split('.')[0]}"
+                stem += f"_{config.strategy_parameters.get('exit_middle', 'dynamic')}"
             target = (
                 Path("backtest_configs")
                 / config.strategy_id.value

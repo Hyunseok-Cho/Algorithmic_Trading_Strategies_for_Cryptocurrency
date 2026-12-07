@@ -5,9 +5,12 @@ All execution settings use 2024-01-01 inclusive to 2026-11-01 exclusive (UTC), 1
 
 ## Scope decision
 
-The user approved adding the missing RSI+MACD V5 grid and 64 supported historical Bollinger comparisons.
-The canonical inventory grows from 965 to 2,827: 1,798 V5 cases and 64 Bollinger cases added.
-Existing configurations are preserved. No ETH, SOL or Donchian configuration is added.
+The current inventory contains 2,779 configurations: the 965-case baseline, 1,798 missing RSI+MACD V5 grid cases and 16 Bollinger V1 fixed-middle cases at 100% allocation.
+The initial audit also materialized 48 historical Bollinger V1-V3 matched-allocation comparisons. These were removed after the user clarified that the seminar's version definitions govern the research scope.
+Source: Reports/Seminar_2026-11-23/output/Cryptocurrency_Strategies_Seminar_02_EN_13_Slides_Carbon_2026-12-03.pptx, slide 6 (local reference).
+
+Bollinger V1 compares dynamic and entry-fixed middle-band exits at the same 100% allocation; V2-V4 also retain 100% allocation. Leverage-dependent matched sizing is introduced by V5 and also used by the separate V6 long-only branch. V1 fixed filenames end in `_fixed.yaml`; redundant allocation labels have been removed.
+No ETH, SOL or Donchian configuration is added. Legacy sources and presentation files are preserved.
 
 | Runtime source | Experiment | Coverage |
 |---|---|---:|
@@ -25,13 +28,13 @@ The batch CLI discovers YAMLs and supports a Bollinger V1 fixed-middle override.
 
 | Historical batch | Source rows | Outcome |
 |---|---:|---|
-| bollinger_mr_v1 | 16 | covered: 16 |
+| bollinger_mr_v1 | 16 | covered: 4; excluded sizing comparisons: 12 |
 | bollinger_mr_v1_allocation100 | 16 | covered: 16 |
-| bollinger_mr_v1_fixed | 16 | covered: 16 |
+| bollinger_mr_v1_fixed | 16 | covered: 4; excluded sizing comparisons: 12 |
 | bollinger_mr_v1_fixed_allocation100 | 16 | covered: 16 |
-| bollinger_mr_v2 | 16 | covered: 16 |
+| bollinger_mr_v2 | 16 | covered: 4; excluded sizing comparisons: 12 |
 | bollinger_mr_v2_allocation100 | 16 | covered: 16 |
-| bollinger_mr_v3 | 16 | covered: 16 |
+| bollinger_mr_v3 | 16 | covered: 4; excluded sizing comparisons: 12 |
 | bollinger_mr_v3_allocation100 | 16 | covered: 16 |
 | bollinger_mr_v4 | 18 | covered: 18 |
 | bollinger_mr_v4_second_short_return | 18 | unsupported: 18 |
@@ -45,14 +48,26 @@ The batch CLI discovers YAMLs and supports a Bollinger V1 fixed-middle override.
 | rsi_macd_v2 | 45 | covered: 45 |
 | rsi_macd_v3 | 45 | covered: 45 |
 
-The 64 Bollinger additions comprise 12 V1 dynamic matched-allocation cases, 28 V1 fixed-middle cases, 12 V2 matched-allocation cases and 12 V3 matched-allocation cases.
-Matched allocation retains the exact fee-adjusted percentage recorded in the source request; filenames use a short allocation label and YAML retains full precision.
+Only the 16 full-allocation V1 fixed-middle additions remain. The removed 48 comprise 12 V1 dynamic, 12 V1 fixed-middle, 12 V2 and 12 V3 matched-allocation cases. The scope auditor explicitly excludes these inputs before materialization, preventing their recreation.
 V5/V6 strategies with built-in matched sizing are compared using effective sizing, so already-covered cases are not falsely added as duplicates.
+
+| Current Bollinger version | Configurations |
+|---|---:|
+| V1 | 32 (16 dynamic, 16 fixed; all 100% allocation) |
+| V2 | 16 |
+| V3 | 17 |
+| V4 | 360 |
+| V5 | 11 |
+| V6 | 5 |
+| Total | 441 |
+
+Correction verification: 216 report-job/configuration/strategy tests passed; static, formatting and type checks passed. Inventory paths and unique identities match all 2,779 YAMLs. Re-running the scope auditor with `--materialize supported` added zero configurations and found zero missing in-scope inputs; all 48 historical sizing overrides were explicitly excluded. No strategy calculation code changed, and a new full backtest batch was not run for this correction.
 
 ## Explicit exclusions
 
 - ETH/SOL RSI historical batch rows (572): outside BTC-only scope.
 - Donchian historical batch rows (16): outside approved four-family scope.
+- Historical Bollinger V1-V4 allocation overrides below/above 100%: outside the seminar's version definitions. This removes 48 previously materialized V1-V3 sizing comparisons; no V4 YAML needed removal.
 - Bollinger V4 second_short_return prototype (18) and short_entry_cost_filter prototype (18): parameters are absent from the current V4 implementation and rejected by its schema. These are retired research branches, not silently mapped to standard V4. Reintroducing either requires a separately approved implementation/version.
 
 Report readers and comparison builders do not define additional executable strategy inputs. Unit-test candle fixtures are not research experiments.
@@ -67,10 +82,10 @@ The current runtime entry points and available local historical batches have no 
 ```powershell
 python -m report_jobs.audit_research_scope
 python -m report_jobs.audit_research_scope --materialize supported
-python -m report_jobs.prepare_btc_data --output outputs/schema3-validation/data_snapshot.json
-python -m report_jobs.validate_backtests --workers 8 --resume --output outputs/schema3-validation
-python -m report_jobs.analyze_validation --output outputs/schema3-validation
-python -m report_jobs.summarize_taker --output outputs/schema3-validation
+python -m report_jobs.prepare_btc_data --output outputs/bollinger-scope-corrected-validation/data_snapshot.json
+python -m report_jobs.validate_backtests --workers 8 --output outputs/bollinger-scope-corrected-validation
+python -m report_jobs.analyze_validation --output outputs/bollinger-scope-corrected-validation
+python -m report_jobs.summarize_taker --output outputs/bollinger-scope-corrected-validation
 ```
 
 Runtime-scope coverage and validation verdicts are separate: only the full schema-3 audit can mark the executed results validated.
@@ -78,9 +93,9 @@ Strategy comparison, final general documentation and legacy removal remain subse
 
 Historical batch checks require the optional local legacy report artifacts; a clean checkout still checks the tracked runtime grids and committed YAML coverage. The complete historical audit evidence is retained in the ignored scope audit output.
 
-## Completed schema-3 validation (2026-12-07)
+## Historical schema-3 validation before scope correction (2026-12-07)
 
-The full audit passed for all 2,827 canonical configurations: 2,827 completed, 2,827 matched legacy references, zero failed latest records, zero differences and zero audit errors. All 489 Bollinger diagnostic comparisons passed. Supported in-scope gaps remaining: zero.
+The earlier, broader 2,827-case inventory passed: 2,827 completed, 2,827 matched legacy references, zero failed latest records, zero differences and zero audit errors. All 489 Bollinger diagnostic comparisons passed. This is historical evidence, not a current 2,779-case validation verdict. The inventory and validator fingerprint changed with this correction; old execution inventories and summaries must not be presented as validation of the corrected scope. A fresh full audit requires a new execution output directory as shown above.
 
 | Family | Configurations by version | Total |
 |---|---|---:|
