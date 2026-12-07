@@ -12,7 +12,7 @@ from data import load_backtest_data
 from reporting import ReportService
 from settings import load_config
 
-path = "backtest_configs/rsi/v3/perpetual_long_short_2x_sl4_tp8.yaml"
+path = "backtest_configs/rsi/v3/fut_ls_2x_sl4_tp8.yaml"
 defaults = "config/defaults.yaml"
 config = load_config(path, defaults_path=defaults)
 # repo is your configured database repository; include configured warmup data.

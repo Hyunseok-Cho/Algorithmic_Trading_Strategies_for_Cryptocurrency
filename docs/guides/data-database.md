@@ -6,11 +6,18 @@ The data layer supports Binance BTC/USDT spot and BTC/USDT:USDT linear perpetual
 
 Use a dedicated PostgreSQL database. Set `ASFC_DB_HOST`, `ASFC_DB_PORT`, `ASFC_DB_NAME`, `ASFC_DB_USER`, and `ASFC_DB_PASSWORD` as environment variables. `.env.example` documents the names; dotenv files are not automatically loaded. Passwords are kept as SecretStr and SQLAlchemy URL objects to handle reserved characters safely. SQL parameters are hidden in database errors.
 
-From the repository root with the project installed:
+From the repository root with the project installed and `ASFC_DB_*` exported as
+process variables:
 
 ```powershell
 python -m alembic upgrade head
 ```
+
+For a local `.env`, use the explicit dotenv-aware Alembic example in
+[research-workflow.md](research-workflow.md#apply-the-schema). The CLI and research
+jobs load `.env` in a scoped context; `DatabaseSettings()` and Alembic do not.
+The committed Docker template is `config/compose.postgres.yaml` and the example
+host port is 5433. Run Docker Desktop before starting that service.
 
 This creates `asfc_markets`, `asfc_candles`, `asfc_funding_rates`, and `asfc_alembic_version`. Tables use exact NUMERIC prices/rates and timezone-aware timestamps. Composite keys support symbol/time range queries and prevent duplicate records. Database constraints independently enforce supported markets, hourly candles, OHLC bounds, finite numbers, and perpetual funding.
 
@@ -63,4 +70,4 @@ python -m pytest tests/database -m integration
 
 PostgreSQL tests use a unique schema in an outer transaction that is rolled back, preserving pre-existing tables. They verify upgrade/downgrade, schema/model agreement, exact decimals, bounded reads, upserts, foreign keys, constraints, and commit/rollback. Without a test URL they skip locally and fail in CI.
 
-The **Data and PostgreSQL** job uses a disposable PostgreSQL 16 service and deterministic fake exchange pages. CI does not require public exchange connectivity or real credentials. Add this job to required merge checks after its first successful run. CLI data commands and resume/audit job tracking are outside this migration step.
+The **Data and PostgreSQL** job uses a disposable PostgreSQL 16 service and deterministic fake exchange pages. CI does not require public exchange connectivity or real credentials. Add this job to required merge checks after its first successful run. Data collection remains a Python/research-job API; the user CLI runs a YAML backtest. The full research jobs provide snapshot audits and provenance-aware execution resume; see [research-workflow.md](research-workflow.md).

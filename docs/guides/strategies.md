@@ -18,7 +18,7 @@ schema, and a fresh strategy instance is constructed for every run. Source direc
 | RSI+MACD | V1 | Long requires RSI < lower and MACD > signal; short requires RSI > upper and MACD < signal. Opposite RSI independently exits. Reverse only when both opposite entry conditions hold. No SL/TP. |
 | RSI+MACD | V2 | V1 signals plus SL; TP forbidden. |
 | RSI+MACD | V3 | V1 signals plus SL/TP. |
-| RSI+MACD | V4 | BTC perpetual only; SL required, TP optional. SL/TP locks the exited side until RSI leaves its entry band (long: >= lower; short: <= upper). |
+| RSI+MACD | V4 | BTC perpetual only; common SL/optional TP or directional SL/TP. SL/TP locks the exited side until RSI leaves its entry band (long: >= lower; short: <= upper). The selected protocol uses both-side locks. |
 | RSI+MACD | V5 | V4 with selectable lock sides (default `short_only`) and optional directional SL/TP. |
 | RSI+MACD | V6 | V5 decisions with fee-adjusted 1x matched sizing. |
 | Bollinger MR | V1 | Cross outside an outer band to enter; reach the middle band to exit. Choose rolling `dynamic` or entry-signal `fixed` middle. No SL/TP. |
@@ -36,18 +36,24 @@ Bollinger entries only target an allowed side and never reverse an existing posi
 
 ## Configuration and execution
 
-Each supported version has an illustrative YAML in `backtest_configs/<family>/<version>/`.
-The examples use a one-month UTC evaluation window with 100 warmup bars. Perpetual
-examples explicitly use `assume_zero` funding; production research can instead use
-an audited strict funding schedule. These examples do not migrate every historical
-parameter sweep or regenerate historical outputs.
+The 1,000 research YAMLs in `backtest_configs/<family>/<version>/` use 2024-01-01
+inclusive to 2026-11-01 exclusive (UTC), 100 warmup bars, the common taker profile
+and strict historical perpetual funding. Short offline CI windows are created by
+test fixtures; they are not alternate production configuration dates.
+
+Combined V4-V6 each have 15 selected cases: long-only, short-only and long-short
+at leverage 1-5. Long protection is SL4/TP12; short protection is SL2/TP4.
+V4 locks both directions; V5/V6 lock shorts only. V6 retains V5 decisions and
+matches entry notional to the 1x baseline. The former V5 SL/TP/lock sweep is excluded.
+Bollinger V1 has 16 dynamic and 16 fixed cases, each at 100% allocation. V2-V4
+retain 100% allocation; matched sizing belongs to V5 and the separate V6 branch.
 
 ```python
 from engine import run_backtest
 from settings import load_config
 
 config = load_config(
-    "backtest_configs/macd/v3/perpetual_long_short_2x_sl4_tp8.yaml",
+    "backtest_configs/macd/v3/fut_ls_2x_sl4_tp8.yaml",
     defaults_path="config/defaults.yaml",
 )
 # candles include the configured warmup; funding must match the funding policy.
@@ -61,13 +67,14 @@ Their common `stop_loss_pct` and `take_profit_pct` must remain null. Bollinger V
 similarly uses `long_stop_loss_pct` and `long_skip_signals`, with common protection null.
 Bollinger V2 onward uses a dynamic middle; `exit_middle: fixed` belongs to V1.
 
-For combined V5/V6, directional protection requires both sides and both levels:
+For combined V4-V6, directional protection requires both sides and both levels.
+The selected V5/V6 long-short settings are:
 
 ```yaml
 stop_loss_pct: null
 take_profit_pct: null
 strategy_parameters:
-  reentry_lock: both
+  reentry_lock: short_only
   directional_protection:
     long:
       stop_loss_pct: "4"
@@ -78,8 +85,12 @@ strategy_parameters:
 ```
 
 Directional protection cannot be mixed with common SL/TP. Without directional
-protection, V5/V6 require common SL and permit an optional common TP.
+protection, V4-V6 require common SL and permit an optional common TP.
 `reentry_lock` accepts `none`, `long_only`, `short_only`, or `both`.
+V4 has no selectable `reentry_lock` parameter: both sides are always locked after
+SL/TP. Omit that key in V4 YAMLs. Its directional protection is an explicit new
+extension; comparison uses a labelled legacy V5 both-lock adapter, not an assertion
+that the original V4 supported asymmetric levels.
 
 ## Engine integration and assumptions
 

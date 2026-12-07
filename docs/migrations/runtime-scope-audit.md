@@ -3,6 +3,16 @@
 Approved scope: BTC spot and USDT perpetual, one-hour bars; RSI, MACD, RSI+MACD and Bollinger mean reversion.
 All execution settings use 2024-01-01 inclusive to 2026-11-01 exclusive (UTC), 100-hour warmup, the approved taker profile and historical perpetual funding.
 
+## Final authoritative validation
+
+The current 1,000-case inventory was freshly executed and fully audited on
+2026-12-07: 1,000 completed and matched, zero failed records, differences or audit
+errors; all 441 Bollinger diagnostic comparisons passed. Runtime-scope coverage
+has zero missing supported inputs. See the [final validation record](../research/final-validation.md)
+and [strategy comparison](../research/strategy-comparison.md). Evidence is under
+`outputs/final-validation/` and `outputs/final-scope-audit/`. The selected-subset
+and superseded historical runs below remain history, not the current full verdict.
+
 ## Scope decision
 
 The current inventory contains 1,000 configurations. RSI+MACD V4/V5/V6 now use only the user-selected follow-up conditions, replacing their former 1,824 configurations with 45 cases. Other versions retain 955 configurations, including 16 Bollinger V1 fixed-middle cases at 100% allocation.
@@ -79,17 +89,17 @@ The current runtime entry points and available local historical batches have no 
 
 ## Evidence and reproduction
 
-- Current per-source audit: outputs/selected-combined-followups/scope/scope_audit.json (ignored, reproducible).
+- Current per-source audit: outputs/final-scope-audit/scope_audit.json (ignored, reproducible).
 - V5 historical evidence: Reports/RSI_MACD_V5_BTC_Futures/comparison.csv; 1,800 rows.
 - Configuration lineage: docs/migrations/backtest-config-map.json and its small parts.
 
 ```powershell
 python -m report_jobs.audit_research_scope
 python -m report_jobs.audit_research_scope --materialize supported
-python -m report_jobs.prepare_btc_data --output outputs/selected-protocol-validation/data_snapshot.json
-python -m report_jobs.validate_backtests --workers 8 --output outputs/selected-protocol-validation
-python -m report_jobs.analyze_validation --output outputs/selected-protocol-validation
-python -m report_jobs.summarize_taker --output outputs/selected-protocol-validation
+python -m report_jobs.prepare_btc_data --output outputs/final-validation/data_snapshot.json
+python -m report_jobs.validate_backtests --workers 8 --output outputs/final-validation
+python -m report_jobs.analyze_validation --output outputs/final-validation
+python -m report_jobs.summarize_taker --output outputs/final-validation
 ```
 
 Runtime-scope coverage and validation verdicts are separate: only the full schema-3 audit can mark the executed results validated.

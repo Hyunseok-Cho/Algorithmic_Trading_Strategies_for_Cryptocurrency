@@ -41,7 +41,7 @@ Pydantic models reject extra fields and field reassignment. Nested strategy para
 
 ## Runtime settings
 
-Runtime settings are separate from trading assumptions. `ASFC_OUTPUTS_DIR` (default `outputs`) and `ASFC_LOG_LEVEL` (default `INFO`) are read when `RuntimeSettings` is constructed. Output paths are resolved without creating directories. No dotenv file is automatically loaded; database credentials are managed separately by `DatabaseSettings` using `ASFC_DB_*`; see [data-database.md](data-database.md).
+Runtime settings are separate from trading assumptions. `ASFC_OUTPUTS_DIR` (default `outputs`) and `ASFC_LOG_LEVEL` (default `INFO`) are read when `RuntimeSettings` is constructed. Output paths are resolved without creating directories. Library settings do not automatically load dotenv; the CLI and research jobs explicitly load the current directory's `.env` within an invocation. Database credentials are managed separately by `DatabaseSettings` using `ASFC_DB_*`; see [data-database.md](data-database.md).
 
 ## Validation
 

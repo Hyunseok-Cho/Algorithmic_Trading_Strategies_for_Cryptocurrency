@@ -1,6 +1,10 @@
-# Common engine and RSI v1
+# Common backtest engine
 
-This migration connects validated configuration and stored data to RSI v1 and a deterministic offline engine. This guide describes the original engine/RSI migration step. All strategy versions, CLI execution and CSV/Excel reports are now available; see the configuration and CLI guides for the current full workflow.
+The common engine connects validated configuration and stored data to all 18
+strategy versions. It owns execution, portfolio accounting, fees, funding,
+protection, liquidation and core risk metrics. The example below uses RSI V1;
+the same API runs every registered strategy. For the complete DB-to-report
+workflow, see [research-workflow.md](research-workflow.md).
 
 ## Run with stored data
 

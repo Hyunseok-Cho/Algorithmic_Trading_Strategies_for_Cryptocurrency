@@ -4,6 +4,12 @@ Evaluation: 2024-01-01 00:00 UTC inclusive to 2026-11-01 00:00 UTC exclusive.
 October 31 is fully included. Scope: BTC spot and USDT perpetual, one-hour bars;
 RSI, MACD, RSI+MACD and Bollinger mean reversion only.
 
+The final current experiment passed all 1,000 reference comparisons and full
+schema-3 audits on 2026-12-07. See the [validation record](../research/final-validation.md)
+for exact fingerprints/checks and the [comparison report](../research/strategy-comparison.md)
+for results and controlled comparisons. Older partial/superseded output directories
+are not the current experiment evidence.
+
 ## Fixed experiment
 
 - 1,000 unique configurations after applying the selected follow-up conditions.
@@ -35,21 +41,22 @@ Install the project and configure the local `.env` as described in development d
 From the repository root:
 
 ```powershell
-python -m report_jobs.prepare_funding
-python -m report_jobs.standardize_configs
-python -m report_jobs.prepare_btc_data --output outputs/binance-taker-validation/data_snapshot.json
-python -m report_jobs.validate_backtests --workers 8 --resume --output outputs/binance-taker-validation
-python -m report_jobs.verify_bollinger_diagnostics --workers 4 --output outputs/binance-taker-validation
-python -m report_jobs.analyze_validation --output outputs/binance-taker-validation
-python -m report_jobs.summarize_taker --output outputs/binance-taker-validation
+python -m report_jobs.audit_research_scope --output outputs/final-scope-audit
+python -m report_jobs.prepare_btc_data --output outputs/final-validation/data_snapshot.json
+python -m report_jobs.validate_backtests --workers 8 --output outputs/final-validation
+python -m report_jobs.analyze_validation --output outputs/final-validation
+python -m report_jobs.summarize_taker --output outputs/final-validation
 ```
 
 The candle audit is read-only unless `--sync` is explicitly added. Funding sync
 upserts without deleting data. Re-running funding acquisition preserves an unchanged
 pinned schedule; changed history fails for review. Use a fresh output root whenever
 source code, fees, data or other experiment assumptions change. Resume only an
-unchanged experiment. The initial `migrate_configs` command preserves the current
-profile rather than recreating obsolete long-named files.
+unchanged experiment. Initial database/funding acquisition and configuration generation
+are separate setup changes; see [the research workflow](../guides/research-workflow.md).
+Do not regenerate the committed YAML inventory before an ordinary validation run.
+The batch already compares Bollinger diagnostics; a separate diagnostic rerun is
+not required after a complete fresh batch.
 
 ## Evidence and limits
 
@@ -65,7 +72,9 @@ ledgers, full result matrices and downloaded funding history remain Git-ignored.
 ranges and per-run fills/trades/hourly/daily series remain available in outputs.
 
 The untouched legacy engines receive the same new experiment inputs for migration
-parity, including funding. This verifies implementation equivalence, not equality
+parity, including funding. Directional RSI+MACD V4 is a new extension compared with
+the explicitly labelled legacy V5 both-lock adapter; its historical V4 did not
+support asymmetric SL/TP. This verifies the declared reference behavior, not equality
 with historical reports that used different periods, warmup or zero funding.
 Risk metrics intentionally use hourly returns rather than the old daily definition.
 
