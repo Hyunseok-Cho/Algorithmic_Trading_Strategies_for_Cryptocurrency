@@ -69,6 +69,8 @@ def standardize(root: Path) -> dict[str, Any]:
             values["direction_mode"]
         ]
         stem = f"{market}_{side}_{values['leverage']}x"
+        if values["strategy_id"] == "bollinger_mr" and values["strategy_version"] == "v1":
+            stem += f"_{values['strategy_parameters']['exit_middle']}"
         if values["stop_loss_pct"] is not None:
             stem += f"_sl{values['stop_loss_pct']}"
         if values["take_profit_pct"] is not None:

@@ -44,9 +44,21 @@ def test_bollinger_v1_keeps_fixed_and_dynamic_with_same_sizing() -> None:
     paths = list(directory.glob("*.yaml"))
     assert len(paths) == 32
     assert len(list(directory.glob("*_fixed.yaml"))) == 16
+    assert len(list(directory.glob("*_dynamic.yaml"))) == 16
     assert not list(directory.glob("*_a*.yaml"))
     modes = [read_yaml(path)["strategy_parameters"]["exit_middle"] for path in paths]
     assert modes.count("fixed") == modes.count("dynamic") == 16
+    expected = {
+        f"{market}_{side}_{leverage}x_{mode}.yaml"
+        for mode in ("fixed", "dynamic")
+        for market, side, leverage in [
+            ("spot", "long", 1),
+            *product(("fut",), ("long", "short", "ls"), range(1, 6)),
+        ]
+    }
+    assert {path.name for path in paths} == expected
+    for path in paths:
+        assert path.stem.endswith("_" + read_yaml(path)["strategy_parameters"]["exit_middle"])
 
 
 def test_v5_common_grid_covers_all_1800_legacy_combinations() -> None:
@@ -78,7 +90,7 @@ def test_v5_common_grid_covers_all_1800_legacy_combinations() -> None:
 
 def test_normalization_preserves_allocation_and_rejects_retired_prototype() -> None:
     config = load_config(
-        ROOT / "backtest_configs/bollinger_mr/v1/fut_ls_2x.yaml", defaults_path=None
+        ROOT / "backtest_configs/bollinger_mr/v1/fut_ls_2x_dynamic.yaml", defaults_path=None
     )
     schedule = json.loads((ROOT / "config/funding/btcusdt_2024_2026.json").read_bytes())
     profile = read_yaml(ROOT / "config/binance_taker.yaml")

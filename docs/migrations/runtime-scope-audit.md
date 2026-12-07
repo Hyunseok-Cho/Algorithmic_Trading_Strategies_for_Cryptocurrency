@@ -9,7 +9,7 @@ The current inventory contains 2,779 configurations: the 965-case baseline, 1,79
 The initial audit also materialized 48 historical Bollinger V1-V3 matched-allocation comparisons. These were removed after the user clarified that the seminar's version definitions govern the research scope.
 Source: Reports/Seminar_2026-11-23/output/Cryptocurrency_Strategies_Seminar_02_EN_13_Slides_Carbon_2026-12-03.pptx, slide 6 (local reference).
 
-Bollinger V1 compares dynamic and entry-fixed middle-band exits at the same 100% allocation; V2-V4 also retain 100% allocation. Leverage-dependent matched sizing is introduced by V5 and also used by the separate V6 long-only branch. V1 fixed filenames end in `_fixed.yaml`; redundant allocation labels have been removed.
+Bollinger V1 compares dynamic and entry-fixed middle-band exits at the same 100% allocation; V2-V4 also retain 100% allocation. Leverage-dependent matched sizing is introduced by V5 and also used by the separate V6 long-only branch. V1 filenames explicitly end in `_dynamic.yaml` or `_fixed.yaml`; redundant allocation labels have been removed. Each exit mode has one spot long-only case plus futures long-only, short-only and long-short cases at each leverage from 1 to 5 (16 per mode). V2-V6 inherit the dynamic-only middle-band parameter from V2.
 No ETH, SOL or Donchian configuration is added. Legacy sources and presentation files are preserved.
 
 | Runtime source | Experiment | Coverage |
