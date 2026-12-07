@@ -14,7 +14,8 @@ from typing import Any
 from report_jobs.inventory import read_inventory
 from report_jobs.result_details import details
 from report_jobs.validation_state import (
-    COMPARISON_SCHEMA,
+    AUDIT_SCHEMA,
+    VALIDATION_KIND,
     bound_report_errors,
     bundle_errors,
     latest_records,
@@ -58,6 +59,11 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
     if not mapping_path.exists():
         mapping_path = root / "docs/migrations/backtest-config-map.json"
     mapping = read_inventory(mapping_path)
+    if mapping_path == output / "execution_inventory.json" and (
+        mapping.get("audit_schema") != AUDIT_SCHEMA
+        or mapping.get("validation_kind") != VALIDATION_KIND
+    ):
+        raise ValueError("Historical/different validation schema; use a new output directory")
     snapshot_path = output / "data_snapshot.json"
     snapshot = (
         json.loads(snapshot_path.read_text(encoding="utf-8")) if snapshot_path.exists() else None
@@ -68,50 +74,15 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
         for window in item.get("windows", [])
     }
     records = latest_records(output / "runs.jsonl")
+    if any(
+        row.get("status") == "completed"
+        and (
+            row.get("audit_schema") != AUDIT_SCHEMA or row.get("validation_kind") != VALIDATION_KIND
+        )
+        for row in records.values()
+    ):
+        raise ValueError("Historical/different validation records; use a new output directory")
     validator_hash = validation_fingerprint(root)
-    diagnostics_path = output / "bollinger_diagnostics.json"
-    diagnostic_updates = (
-        json.loads(diagnostics_path.read_text(encoding="utf-8"))
-        if diagnostics_path.exists()
-        else {}
-    )
-    diagnostics_verified = 0
-    for key, update in diagnostic_updates.items():
-        if (
-            key in records
-            and records[key].get("status") == update.get("status") == "completed"
-            and all(
-                records[key].get(field) == update.get(field)
-                for field in (
-                    "config",
-                    "config_sha256",
-                    "strategy",
-                    "version",
-                    "report_dir",
-                    "data_sha256",
-                    "source_yaml_sha256",
-                    "new_source_sha256",
-                )
-            )
-            and update.get("validation_sha256") == validator_hash
-        ):
-            records[key].update(
-                {
-                    field: update[field]
-                    for field in (
-                        "parity",
-                        "strategy_diagnostics_verified",
-                        "reference_sha256",
-                        "validation_sha256",
-                        "comparison_schema",
-                    )
-                    if field in update
-                }
-            )
-            diagnostics_verified += 1
-    diagnostics_verified = sum(
-        bool(row.get("strategy_diagnostics_verified")) for row in records.values()
-    )
     expected = mapping["unique_configs"]
     expected_keys = {
         item["config_sha256"] for item in mapping.get("records", []) if item["status"] == "migrated"
@@ -183,30 +154,20 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
             continue
         if not partial and (
             row.get("validation_sha256") != validator_hash
-            or row.get("comparison_schema") != COMPARISON_SCHEMA
+            or row.get("audit_schema") != AUDIT_SCHEMA
+            or row.get("validation_kind") != VALIDATION_KIND
         ):
             audits.append(
                 {
                     "config": row["config"],
                     "errors": [
-                        "Comparison implementation changed or provenance missing; rerun validation"
+                        "Report audit implementation/schema changed or provenance missing; rerun in a new directory"
                     ],
                 }
             )
         if not partial and row.get("new_source_sha256") != source_hash:
             audits.append(
                 {"config": row["config"], "errors": ["Run source differs from current source"]}
-            )
-        if (
-            not partial
-            and row["strategy"] == "bollinger_mr"
-            and not row.get("strategy_diagnostics_verified")
-        ):
-            audits.append(
-                {
-                    "config": row["config"],
-                    "errors": ["Bollinger diagnostic reference comparison missing"],
-                }
             )
         if not partial:
             errors = inspected[row["config_sha256"]][0]
@@ -256,7 +217,6 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
             | row["summary"]
             | {f"config.{key}": value for key, value in applied_config.items()}
             | {f"detail.{key}": value for key, value in row.get("details", {}).items()}
-            | {"parity": row["parity"]["status"]}
         )
     fields = sorted({key for row in full_rows for key in row})
     with (analysis / "all_config_metrics.csv").open("w", encoding="utf-8", newline="") as stream:
@@ -274,19 +234,19 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
     detailed = []
     versions = []
     text = [
-        "# BTC configuration migration validation",
+        "# BTC report integrity validation",
         "",
         f"Execution: {'COMPLETE' if complete else 'INCOMPLETE'}",
-        f"Validation: {'NOT AUDITED' if partial else ('PASSED' if not audits and all(row.get('parity', {}).get('status') == 'matched' for row in records.values()) else 'FAILED')}",
+        f"Validation: {'NOT AUDITED' if partial else ('PASSED' if not audits and complete else 'FAILED')}",
         "",
         f"Evaluation: {mapping['evaluation_start']} <= time < {mapping['evaluation_end_exclusive']} (UTC).",
         "",
-        "All common ledger, hourly equity, daily statistics and shared summary fields are compared on identical inputs. Hourly-versus-daily risk definitions and new-only metrics are classified separately.",
+        "Report checksums, typed identities, approved data windows and trade/fill/equity/daily invariants are audited. This is report integrity validation, not legacy numerical parity.",
         "",
         "This is a parameter-grid audit, not an out-of-sample ranking. Groups mix market, direction, leverage, allocation, costs and protection settings; selecting the best row has selection bias.",
         "",
-        "| Strategy | Version | Runs | Matched | Return min / median / max (%) | Best MDD (%) |",
-        "|---|---|---:|---:|---|---:|",
+        "| Strategy | Version | Runs | Return min / median / max (%) | Best MDD (%) |",
+        "|---|---|---:|---|---:|",
     ]
     for (family, version), rows in sorted(groups.items()):
         summaries = [
@@ -321,12 +281,10 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
             detailed.append(item)
             metrics[key] = item
         best = max(rows, key=lambda row: Decimal(row["summary"]["total_return_pct"]))
-        matched = sum(row["parity"]["status"] == "matched" for row in rows)
         entry = {
             "strategy": family,
             "version": version,
             "runs": len(rows),
-            "matched": matched,
             "metrics": metrics,
             "best_return_config": best["config"],
             "best_return_summary": best["summary"],
@@ -338,7 +296,7 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
         versions.append(entry)
         returns = metrics["total_return_pct"]
         text.append(
-            f"| {family} | {version} | {len(rows)} | {matched} | {Decimal(returns['min']):.2f} / {Decimal(returns['median']):.2f} / {Decimal(returns['max']):.2f} | {Decimal(best['summary']['max_drawdown_pct']):.2f} |"
+            f"| {family} | {version} | {len(rows)} | {Decimal(returns['min']):.2f} / {Decimal(returns['median']):.2f} / {Decimal(returns['max']):.2f} | {Decimal(best['summary']['max_drawdown_pct']):.2f} |"
         )
     for entry in versions:
         s = entry["best_return_summary"]
@@ -347,7 +305,7 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
                 "",
                 f"## {entry['strategy']} {entry['version']}",
                 "",
-                f"Runs: {entry['runs']}; matching references: {entry['matched']}. Market/direction mix: {entry['market_direction_counts']}.",
+                f"Runs: {entry['runs']}. Market/direction mix: {entry['market_direction_counts']}.",
                 "",
                 f"Highest in-grid return: `{entry['best_return_config']}`.",
                 "",
@@ -374,39 +332,20 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
         )
         writer.writeheader()
         writer.writerows(detailed)
-    legacy_digest = hashlib.sha256()
-    for directory in (
-        "backend/src/trading_lab",
-        "backend_dev/indicators",
-        "backend_dev/strategies",
-        "backend_dev/backtesting",
-        "backend_dev/reporting",
-    ):
-        for path in sorted((root / directory).rglob("*.py")):
-            legacy_digest.update(path.relative_to(root).as_posix().encode())
-            legacy_digest.update(path.read_bytes())
     result = {
         "complete": complete,
+        "audit_schema": AUDIT_SCHEMA,
+        "validation_kind": VALIDATION_KIND,
         "analysis_mode": "partial" if partial else "full",
         "audit_completed": not partial and complete,
-        "validation_passed": not partial
-        and complete
-        and not audits
-        and all(row.get("parity", {}).get("status") == "matched" for row in records.values()),
+        "validation_passed": not partial and complete and not audits,
         "expected": expected,
         "recorded": len(records),
         "completed": len(full_rows),
-        "matched": sum(
-            row.get("parity", {}).get("status") == "matched" for row in records.values()
-        ),
         "failed": [row for row in records.values() if row["status"] != "completed"],
-        "differences": [
-            row for row in records.values() if row.get("parity", {}).get("status") == "different"
-        ],
         "audit_errors": audits,
         "source_counts": mapping["counts"],
         "provenance": {
-            "legacy_source_sha256": legacy_digest.hexdigest(),
             "new_source_sha256s": sorted(
                 {row.get("new_source_sha256", "unknown") for row in records.values()}
             ),
@@ -414,7 +353,10 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
             "mapping_sha256": hashlib.sha256(mapping_path.read_bytes()).hexdigest(),
             "validation_sha256": validator_hash,
         },
-        "bollinger_diagnostic_comparisons": diagnostics_verified,
+        "bollinger_report_bundles": sum(
+            row.get("strategy") == "bollinger_mr" and row.get("status") == "completed"
+            for row in records.values()
+        ),
         "versions": versions,
     }
     (analysis / "analysis.json").write_text(
@@ -426,7 +368,7 @@ def summarize(root: Path, output: Path, *, partial: bool = False) -> dict[str, A
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("outputs/migration-validation"))
+    parser.add_argument("--output", type=Path, default=Path("outputs/research-validation"))
     parser.add_argument("--partial", action="store_true")
     args = parser.parse_args()
     result = summarize(Path.cwd(), args.output.resolve(), partial=args.partial)

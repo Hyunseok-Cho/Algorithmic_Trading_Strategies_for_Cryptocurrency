@@ -92,6 +92,7 @@ python tests/packaging/check_install.py
 
 PostgreSQL integration tests require a dedicated test database; see
 [development.md](docs/guides/development.md). Generated outputs and real `.env`
-files are ignored. Legacy directories remain as migration references and are not
-used by the installed application.
-<!-- Do not modify or remove backend/ or backend_dev/ until the separately approved legacy-removal stage. -->
+files are ignored. The retired source trees have been removed. Historical numerical
+parity evidence remains archived; current research jobs run independently and audit
+report integrity. See the [removal record](docs/migrations/legacy-removal.md) for
+validation modes and the pre-removal recovery revision.

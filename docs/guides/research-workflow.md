@@ -94,15 +94,15 @@ not download data. Inspect the returned `output_dir`, `summary.json` and
 Choose a new output directory for a new code/configuration/data experiment:
 
 ```powershell
-python -m report_jobs.audit_research_scope --output outputs/final-scope-audit
-python -m report_jobs.prepare_btc_data --output outputs/final-validation/data_snapshot.json
-python -m report_jobs.validate_backtests --workers 8 --output outputs/final-validation
-python -m report_jobs.analyze_validation --output outputs/final-validation
-python -m report_jobs.summarize_taker --output outputs/final-validation
+python -m report_jobs.audit_research_scope --output outputs/research-scope
+python -m report_jobs.prepare_btc_data --output outputs/research-validation/data_snapshot.json
+python -m report_jobs.validate_backtests --workers 8 --output outputs/research-validation
+python -m report_jobs.analyze_validation --output outputs/research-validation
+python -m report_jobs.summarize_taker --output outputs/research-validation
 ```
 
 After interruption, use the same execution command with `--resume` only if inputs
-are unchanged. The resume gate checks the latest record, current model/validator
+are unchanged. The schema-4 resume gate checks the latest record, current model/auditor
 fingerprints, configuration identity and saved report/reference integrity. Failed
 or stale records are not accepted as successes. Do not edit runtime or
 `report_jobs/*.py` code during a batch; their fingerprints bind the verdict.
@@ -116,12 +116,15 @@ and `validation_passed` are true for the expected inventory. A `--partial` analy
 is progress only. Strategy/version selection creates its own execution inventory;
 a successful 15-case selected audit does not establish a successful 1,000-case run.
 Keep an environment/version snapshot alongside the outputs: dependency ranges in
-`pyproject.toml` do not lock every installed package. The final validation includes
-`outputs/final-validation/environment.json`; model fingerprints do not hash
-third-party dependency source.
-Directional V4 uses the explicitly labelled legacy V5 both-lock reference adapter;
-the other cases use their retained reference versions. See the
-[validation protocol](../migrations/validation-protocol.md) for this qualification.
+`pyproject.toml` do not lock every installed package, and model fingerprints do not
+hash third-party dependency source.
+
+Current validation uses `audit_schema: 4` and `validation_kind: report_integrity`.
+It checks report/configuration/data identity, payload checksums, typed diagnostics
+and accounting invariants. It does not claim numerical parity with another engine.
+Schema-3 output directories belong to the archived pre-removal experiment; do not
+reuse them for current execution or publication. See the
+[removal record](../migrations/legacy-removal.md) for historical reproduction.
 
 ## Read and compare results
 
@@ -152,5 +155,6 @@ Undefined metrics remain null; do not replace them with zero or rank them as val
 | Large report tables | Open the per-version files or CSV instead of one huge Markdown table. |
 
 The execution and liquidation approximations in the protocol remain applicable.
-Migration parity validates agreement with a reference simulator; it is not an
-audit of real Binance fills or liquidation behavior.
+Archived migration parity validates agreement with a reference simulator; current
+report-integrity audits validate the produced bundles. Neither is an audit of
+real Binance fills or liquidation behavior.

@@ -1,4 +1,4 @@
-"""Apply one explicit BTC market-taker research profile to the migration inventory."""
+"""Apply one explicit BTC market-taker research profile to the research inventory."""
 
 import hashlib
 import json
@@ -11,7 +11,7 @@ import yaml
 from cli.backtest import validate_strategy
 from guardrails.models import BacktestConfig
 from report_jobs.inventory import read_inventory, write_inventory
-from report_jobs.migrate_configs import END, START, normalized
+from report_jobs.protocol import END, START, normalized
 from settings import load_config, read_yaml
 from strategies.base import ParameterizedStrategy
 

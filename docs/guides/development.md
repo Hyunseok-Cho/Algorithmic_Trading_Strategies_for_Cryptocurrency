@@ -1,7 +1,6 @@
-# Migration development and CI
+# Development and CI
 
 The root project runs the complete YAML-to-DB-to-backtest-to-report pipeline.
-<!-- Migration in progress: do not modify backend/ or backend_dev/. Keep them unchanged until migration is approved. -->
 
 ## Local setup
 
@@ -18,7 +17,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe tests/packaging/check_install.py
 ```
 
-On Linux, use `.venv/bin/python` instead. The distribution name is `asfc`, version `0.0.2`. Use the root virtual environment for migration development.
+On Linux, use `.venv/bin/python` instead. The distribution name is `asfc`, version `0.0.2`. Use the root virtual environment for project development.
 The installation check selects exactly one wheel matching the current project name and version in `dist/`.
 
 ## Packaging
@@ -30,7 +29,7 @@ Source distributions include configuration templates and migration/test sources,
 
 ## PR checks
 
-`Migration CI` runs for PRs targeting main, pushes to main, and manual dispatches:
+`ASFC CI` runs for PRs targeting main, pushes to main, and manual dispatches:
 
 - Static checks: Ruff lint and formatting for the new structure only.
 - Type checks: strict mypy checks for the new structure only.
@@ -55,3 +54,13 @@ offline runs deselect `integration` and `network`; the real-data historical batc
 is a different validation layer. Do not equate either layer alone with complete
 real-exchange simulation accuracy. Package/CLI checks and the history audit are
 described separately in [research-workflow.md](research-workflow.md).
+
+## Research audits after legacy removal
+
+The **Research configuration and report audits** job replaces the retired
+**Configuration migration and parity** check. It tests inventory/profile identity,
+report integrity, cache provenance and source-tree independence, and runs the
+current 1,000-case inventory audit without database or legacy source access.
+Update required-check selections if they still name the retired check.
+Current batches use schema 4 `report_integrity`; they do not execute old engines.
+The archived schema-3 numerical comparison remains separate evidence.

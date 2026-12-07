@@ -11,16 +11,13 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.14,<2",
     "ccxt>=4.4,<5",
-    "numpy>=2.1,<3",
     "openpyxl>=3.1.5,<4",
-    "pandas>=3.0,<4",
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.10,<3",
     "pydantic-settings>=2.6,<3",
     "python-dotenv>=1.0,<2",
     "PyYAML>=6.0.2,<7",
     "SQLAlchemy>=2.0.36,<3",
-    "typer>=0.15,<1",
 ]
 
 [project.optional-dependencies]
@@ -55,7 +52,7 @@ line-length = 100
 src = ["src", "."]
 include = ["src/**/*.py", "guardrails/**/*.py", "tests/**/*.py", "migrations/**/*.py", "report_jobs/**/*.py", "run_backtest.py"]
 force-exclude = true
-extend-exclude = ["backend", "backend_dev", "Reports", "frontend", "bollinger-v2-workspace"]
+extend-exclude = ["Reports", "frontend", "bollinger-v2-workspace"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "UP", "B"]

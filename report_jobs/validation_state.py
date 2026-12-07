@@ -1,4 +1,4 @@
-"""Bind cached verdicts to their inputs, reports, and comparison implementation."""
+"""Bind cached verdicts to their inputs, reports, and report-integrity implementation."""
 
 import hashlib
 import json
@@ -7,25 +7,18 @@ from typing import Any
 
 from guardrails.models import BacktestConfig
 from guardrails.reporting import ReportManifest, ReportResult, ReportSummary
-from report_jobs.migrate_configs import normalized
+from report_jobs.protocol import normalized
 from settings import load_config
 
-COMPARISON_SCHEMA = 3
-LEGACY_ROOTS = (
-    "backend/src/trading_lab",
-    "backend_dev/indicators",
-    "backend_dev/strategies",
-    "backend_dev/backtesting",
-    "backend_dev/reporting",
-)
+AUDIT_SCHEMA = 4
+VALIDATION_KIND = "report_integrity"
 
 
 def validation_fingerprint(root: Path) -> str:
-    digest = hashlib.sha256(f"comparison-schema:{COMPARISON_SCHEMA}\n".encode())
-    for directory in (*LEGACY_ROOTS, "report_jobs"):
-        for path in sorted((root / directory).rglob("*.py")):
-            digest.update(path.relative_to(root).as_posix().encode() + b"\n")
-            digest.update(path.read_bytes())
+    digest = hashlib.sha256(f"report-integrity-schema:{AUDIT_SCHEMA}\n".encode())
+    for path in sorted((root / "report_jobs").rglob("*.py")):
+        digest.update(path.relative_to(root).as_posix().encode() + b"\n")
+        digest.update(path.read_bytes())
     return digest.hexdigest()
 
 
@@ -133,9 +126,18 @@ def bound_report_errors(
             errors.append("Source YAML name/report mismatch")
         if load_config(directory / "effective_config.yaml", defaults_path=None) != report.config:
             errors.append("Effective configuration/report mismatch")
-        reference = Path(row["reference_file"])
-        if not reference.is_file() or file_digest(reference) != row.get("reference_sha256"):
-            errors.append("Legacy reference checksum mismatch")
+        diagnostics = json.loads((directory / "diagnostics.json").read_bytes())
+        if (
+            type(report.data_quality).model_validate(diagnostics["data"]) != report.data_quality
+            or type(report.strategy_diagnostics).model_validate(diagnostics["strategy"])
+            != report.strategy_diagnostics
+            or diagnostics["strategy_counters"] != report.summary.strategy_counters
+            or tuple(diagnostics["assumptions"]) != report.assumptions
+            or tuple(diagnostics["warnings"]) != report.warnings
+        ):
+            errors.append("Diagnostics/report mismatch")
+        if file_digest(root / expected["target"]) != report.source_config.sha256:
+            errors.append("Source YAML bytes changed since execution")
         return errors
     except (OSError, ValueError, TypeError, KeyError) as error:
         return [f"Invalid report binding: {error}"]
@@ -147,8 +149,8 @@ def reusable_record(
     try:
         return bool(
             row.get("status") == "completed"
-            and row.get("parity", {}).get("status") == "matched"
-            and row.get("comparison_schema") == COMPARISON_SCHEMA
+            and row.get("validation_kind") == VALIDATION_KIND
+            and row.get("audit_schema") == AUDIT_SCHEMA
             and row.get("new_source_sha256") == source_hash
             and row.get("validation_sha256") == validator_hash
             and row.get("config") == item["target"]
@@ -156,8 +158,6 @@ def reusable_record(
             and config_digest(load_config(root / item["target"], defaults_path=None))
             == item["config_sha256"]
             and Path(row["report_dir"]).is_dir()
-            and Path(row["reference_file"]).is_file()
-            and file_digest(Path(row["reference_file"])) == row.get("reference_sha256")
             and not bundle_errors(Path(row["report_dir"]))
             and not bound_report_errors(Path(row["report_dir"]), row, item, root)
         )

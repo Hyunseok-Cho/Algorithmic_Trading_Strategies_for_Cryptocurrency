@@ -8,7 +8,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from report_jobs.validation_state import validation_fingerprint
+from report_jobs.validation_state import AUDIT_SCHEMA, VALIDATION_KIND, validation_fingerprint
+from reporting.service import _code_identity
 
 
 def flatten(value: dict[str, Any], prefix: str = "") -> dict[str, Any]:
@@ -40,9 +41,12 @@ def summarize(output: Path) -> None:
     analysis = output / "analysis"
     result = json.loads((analysis / "analysis.json").read_text(encoding="utf-8"))
     if (
-        not result["validation_passed"]
+        result.get("audit_schema") != AUDIT_SCHEMA
+        or result.get("validation_kind") != VALIDATION_KIND
+        or not result["validation_passed"]
         or result.get("analysis_mode") != "full"
         or result.get("audit_completed") is not True
+        or result.get("provenance", {}).get("new_source_sha256s") != [_code_identity()[2]]
         or result.get("provenance", {}).get("validation_sha256")
         != validation_fingerprint(Path.cwd())
     ):
@@ -55,6 +59,8 @@ def summarize(output: Path) -> None:
     versions = []
     overview = [
         "# BTC market-taker results",
+        "",
+        f"Validation: schema {AUDIT_SCHEMA}, {VALIDATION_KIND}; no reference engine is executed.",
         "",
         "2024-01-01 inclusive to 2026-11-01 exclusive (UTC); 100-hour warmup.",
         "Spot fee 0.1%, perpetual fee 0.05% per fill; 5 bps modeled slippage; actual perpetual funding.",
@@ -119,8 +125,7 @@ def summarize(output: Path) -> None:
         all_metrics = {
             key: value
             for key, value in best.items()
-            if not key.startswith("config.")
-            and key not in ("report_dir", "reference_file", "config")
+            if not key.startswith("config.") and key not in ("report_dir", "config")
         }
         lines.extend(f"| {key} | {display(value)} |" for key, value in sorted(all_metrics.items()))
         lines.extend(
@@ -191,5 +196,5 @@ def summarize(output: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("outputs/binance-taker-validation"))
+    parser.add_argument("--output", type=Path, default=Path("outputs/research-validation"))
     summarize(parser.parse_args().output)

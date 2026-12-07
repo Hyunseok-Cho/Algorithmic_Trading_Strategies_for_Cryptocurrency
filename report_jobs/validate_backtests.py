@@ -1,4 +1,4 @@
-"""Resumable identical-input legacy/new runs and complete per-YAML report exports."""
+"""Resumable production backtests with complete per-YAML report exports."""
 
 import argparse
 import atexit
@@ -20,11 +20,10 @@ from engine import run_backtest
 from guardrails.models import BacktestConfig, Candle, FundingRate
 from guardrails.reporting import SourceConfig
 from report_jobs.inventory import read_inventory
-from report_jobs.legacy_reference import compare, reference_run, save_reference
 from report_jobs.validation_state import (
-    COMPARISON_SCHEMA,
+    AUDIT_SCHEMA,
+    VALIDATION_KIND,
     config_digest,
-    file_digest,
     latest_records,
     reusable_record,
     validation_fingerprint,
@@ -76,6 +75,8 @@ def execute(root_string: str, output_string: str, item: dict[str, Any]) -> dict[
         "config_sha256": item["config_sha256"],
         "strategy": item["strategy"],
         "version": item["version"],
+        "audit_schema": AUDIT_SCHEMA,
+        "validation_kind": VALIDATION_KIND,
     }
     try:
         path = root / item["target"]
@@ -90,7 +91,6 @@ def execute(root_string: str, output_string: str, item: dict[str, Any]) -> dict[
         validator_hash = validation_fingerprint(root)
         bars, rates = inputs(config)
         result = run_backtest(config, bars, funding=rates)
-        old = reference_run(root, config, bars, rates)
         report = build_report(
             result,
             requested_config=config,
@@ -101,30 +101,23 @@ def execute(root_string: str, output_string: str, item: dict[str, Any]) -> dict[
             candles=bars,
             funding=rates,
         )
-        parity = compare(report, old)
         destination = ReportService(output / "runs").export(report)
-        reference_path = output / "references" / (item["config_sha256"] + ".json.gz")
-        save_reference(reference_path, old)
         return base | {
             "status": "completed",
-            "comparison_schema": COMPARISON_SCHEMA,
+            "audit_schema": AUDIT_SCHEMA,
+            "validation_kind": VALIDATION_KIND,
             "validation_sha256": validator_hash,
-            "reference_sha256": file_digest(reference_path),
             "new_source_sha256": report.source_sha256,
             "source_yaml_sha256": report.source_config.sha256,
             "seconds": round(time.monotonic() - started, 2),
             "data_sha256": result.data_sha256,
             "report_dir": str(destination),
-            "reference_file": str(reference_path),
             "market_type": config.market_type.value,
             "direction": config.direction_mode.value,
             "leverage": config.leverage,
             "stop_loss_pct": str(config.stop_loss_pct),
             "take_profit_pct": str(config.take_profit_pct),
             "summary": report.summary.model_dump(mode="json"),
-            "parity": parity,
-            "strategy_diagnostics_verified": config.strategy_id.value == "bollinger_mr"
-            and parity["status"] == "matched",
         }
     except Exception as error:
         return base | {
@@ -169,16 +162,25 @@ def run(
         "records": items,
         "unique_configs": len(items),
         "counts": {"migrated": len(items)},
+        "audit_schema": AUDIT_SCHEMA,
+        "validation_kind": VALIDATION_KIND,
     }
     selection_path = output / "execution_inventory.json"
-    if resume and selection_path.exists():
+    if selection_path.exists():
         previous_selection = json.loads(selection_path.read_text(encoding="utf-8"))
+        if (
+            previous_selection.get("audit_schema") != AUDIT_SCHEMA
+            or previous_selection.get("validation_kind") != VALIDATION_KIND
+        ):
+            raise ValueError(
+                "Output uses a different validation schema; use a new output directory"
+            )
         if {row["config_sha256"] for row in previous_selection["records"]} != {
             row["config_sha256"] for row in items
         }:
             raise ValueError("Execution scope changed; use a new output directory")
     selection_path.write_text(json.dumps(selection, indent=2) + "\n", encoding="utf-8")
-    ledger = output / ("representatives.jsonl" if representatives else "runs.jsonl")
+    ledger = output / "runs.jsonl"
     previous: set[str] = set()
     current_source_hash = _code_identity()[2]
     validator_hash = validation_fingerprint(root)
@@ -207,7 +209,8 @@ def run(
             passed = (
                 passed
                 and record["status"] == "completed"
-                and record.get("parity", {}).get("status") == "matched"
+                and record.get("audit_schema") == AUDIT_SCHEMA
+                and record.get("validation_kind") == VALIDATION_KIND
             )
             stream.write(json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n")
             stream.flush()
@@ -219,7 +222,7 @@ def run(
                         "strategy": record["strategy"],
                         "version": record["version"],
                         "status": record["status"],
-                        "parity": record.get("parity", {}).get("status"),
+                        "validation_kind": record.get("validation_kind"),
                         "seconds": record["seconds"],
                     }
                 ),
@@ -235,7 +238,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--strategy", choices=("rsi", "macd", "rsi_macd", "bollinger_mr"))
     parser.add_argument("--version", choices=tuple(f"v{n}" for n in range(1, 7)))
     parser.add_argument("--workers", type=int, default=2)
-    parser.add_argument("--output", type=Path, default=Path("outputs/migration-validation"))
+    parser.add_argument("--output", type=Path, default=Path("outputs/research-validation"))
     args = parser.parse_args(argv)
     if not 1 <= args.workers <= 8:
         parser.error("workers must be between 1 and 8")

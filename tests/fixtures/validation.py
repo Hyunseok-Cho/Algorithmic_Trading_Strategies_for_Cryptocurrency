@@ -6,7 +6,8 @@ from typing import Any
 
 from guardrails.reporting import SourceConfig
 from report_jobs.validation_state import (
-    COMPARISON_SCHEMA,
+    AUDIT_SCHEMA,
+    VALIDATION_KIND,
     config_digest,
     file_digest,
     validation_fingerprint,
@@ -26,8 +27,6 @@ def validation_case(base: Path) -> tuple[Path, Path, Path, dict[str, Any]]:
         update={"source_config": SourceConfig(yaml_name=source.name, sha256=file_digest(source))}
     )
     directory = ReportService(output / "runs").export(report)
-    reference = output / "reference.json"
-    reference.write_text("{}", encoding="utf-8")
     config = report.requested_config
     row: dict[str, Any] = dict(
         config=source.relative_to(root).as_posix(),
@@ -39,11 +38,9 @@ def validation_case(base: Path) -> tuple[Path, Path, Path, dict[str, Any]]:
         summary=report.summary.model_dump(mode="json"),
         new_source_sha256=report.source_sha256,
         source_yaml_sha256=report.source_config.sha256,
-        comparison_schema=COMPARISON_SCHEMA,
+        audit_schema=AUDIT_SCHEMA,
+        validation_kind=VALIDATION_KIND,
         validation_sha256=validation_fingerprint(root),
-        reference_file=str(reference),
-        reference_sha256=file_digest(reference),
-        parity={"status": "matched"},
         market_type=config.market_type.value,
         direction=config.direction_mode.value,
         leverage=config.leverage,
@@ -51,6 +48,8 @@ def validation_case(base: Path) -> tuple[Path, Path, Path, dict[str, Any]]:
     )
     inventory = dict(
         unique_configs=1,
+        audit_schema=AUDIT_SCHEMA,
+        validation_kind=VALIDATION_KIND,
         counts={"migrated": 1},
         evaluation_start=config.start_time.isoformat(),
         evaluation_end_exclusive=config.end_time.isoformat(),

@@ -51,16 +51,13 @@ def main() -> None:
     dependency_modules = [
         "alembic",
         "ccxt",
-        "numpy",
         "openpyxl",
-        "pandas",
         "psycopg",
         "pydantic",
         "pydantic_settings",
         "yaml",
         "dotenv",
         "sqlalchemy",
-        "typer",
     ]
     payload = json.dumps(
         {
@@ -92,6 +89,7 @@ def main() -> None:
 def verify_installation(payload: str) -> None:
     """Normalize both paths to handle Windows short names and redirected directories."""
     import importlib
+    import importlib.util
     from importlib.metadata import version
 
     settings: dict[str, object] = json.loads(payload)
@@ -107,6 +105,9 @@ def verify_installation(payload: str) -> None:
             raise RuntimeError(f"Module {name} loaded from {location}, outside {prefix}")
     for name in dependencies:
         importlib.import_module(name)
+    for retired in ("backend", "backend_dev", "trading_lab"):
+        if importlib.util.find_spec(retired) is not None:
+            raise RuntimeError(f"Retired package is importable: {retired}")
     distribution = settings["name"]
     if not isinstance(distribution, str) or version(distribution) != settings["version"]:
         raise RuntimeError("Installed distribution version does not match pyproject.toml")
@@ -120,7 +121,7 @@ def verify_installation(payload: str) -> None:
         raise RuntimeError("Installed CLI defaults are missing")
     example = Path.cwd() / "installed-example.yaml"
     example.write_text(
-        "market_type: spot\nsymbol: BTC/USDT\nstart_time: '2024-01-01T00:00:00Z'\nend_time: '2024-01-02T00:00:00Z'\nstrategy_id: rsi\nwarmup_bars: 14\n",
+        "market_type: spot\nsymbol: BTC/USDT\nstart_time: '2024-01-01T00:00:00Z'\nend_time: '2024-01-02T00:00:00Z'\nstrategy_id: rsi\nstrategy_parameters: {period: 2}\nwarmup_bars: 14\n",
         encoding="utf-8",
     )
     create_strategy(load_config(example, defaults_path=Path(str(defaults))))
@@ -129,6 +130,45 @@ def verify_installation(payload: str) -> None:
     )
     script = Path(sys.executable).parent / ("asfc.exe" if sys.platform == "win32" else "asfc")
     subprocess.run([str(script), "--config", str(example), "--check"], check=True)
+    # Exercise numerical execution and all exporters without retired dependencies.
+    from datetime import timedelta
+    from decimal import Decimal
+    from hashlib import sha256
+
+    from engine import run_backtest
+    from guardrails.models import Candle
+    from guardrails.reporting import SourceConfig
+    from reporting import ReportService, build_report
+
+    config = load_config(example, defaults_path=Path(str(defaults)))
+    count = int((config.end_time - config.start_time) / timedelta(hours=1)) + config.warmup_bars
+    start = config.start_time - timedelta(hours=config.warmup_bars)
+    prices = [Decimal(value) for value in (100, 90, 80, 90, 100, 110)]
+    bars = tuple(
+        Candle(
+            time=start + timedelta(hours=index),
+            open=prices[index % 6],
+            high=prices[index % 6] + 1,
+            low=prices[index % 6] - 1,
+            close=prices[index % 6],
+            volume=Decimal(1),
+        )
+        for index in range(count)
+    )
+    result = run_backtest(config, bars)
+    assert result.summary.trade_count > 0
+    folder = ReportService(Path.cwd() / "installed-outputs").export(
+        build_report(
+            result,
+            requested_config=config,
+            source_config=SourceConfig(
+                yaml_name=example.name, sha256=sha256(example.read_bytes()).hexdigest()
+            ),
+            candles=bars,
+        )
+    )
+    assert len(list(folder.iterdir())) == 10
+    print("Clean installed engine and ten-file reporting smoke passed")
     print(
         f"Clean installation verified: {len(modules)} project modules, "
         f"{len(dependencies)} dependency imports, distribution {distribution}"

@@ -1,9 +1,9 @@
-# Migrated strategies
+# Production strategies
 
 All 18 supported versions run through `engine.run_backtest`. Implementations use
 `src/strategies/<family>/v1.py`, `v2.py`, etc. Each version has a validated parameter
-schema, and a fresh strategy instance is constructed for every run. Source directories
-`backend/` and `backend_dev/` remain migration references and are not runtime imports.
+schema, and a fresh strategy instance is constructed for every run. Runtime and
+research jobs do not import retired source trees.
 
 ## Version behavior
 
@@ -89,8 +89,9 @@ protection, V4-V6 require common SL and permit an optional common TP.
 `reentry_lock` accepts `none`, `long_only`, `short_only`, or `both`.
 V4 has no selectable `reentry_lock` parameter: both sides are always locked after
 SL/TP. Omit that key in V4 YAMLs. Its directional protection is an explicit new
-extension; comparison uses a labelled legacy V5 both-lock adapter, not an assertion
-that the original V4 supported asymmetric levels.
+extension. Before removal it was compared with a labelled legacy V5 both-lock
+adapter; this is historical evidence, not an assertion that original V4 supported
+asymmetric levels. Current research jobs perform report-integrity audits only.
 
 ## Engine integration and assumptions
 
@@ -138,4 +139,5 @@ net-exit estimation, lock/reset behavior, skip counting, directional SL/TP, risk
 routing, entry-notional invariance for leverage 1 through 5, and a full one-month YAML
 result serialization roundtrip for every version. Deterministic fixtures exercise trading
 and account reconciliation; they do not claim historical numerical parity with the old
-engines or replace validation on the complete research dataset.
+engines or replace validation on the complete research dataset. Historical parity
+results are retained in the research documents; see [the removal record](../migrations/legacy-removal.md).

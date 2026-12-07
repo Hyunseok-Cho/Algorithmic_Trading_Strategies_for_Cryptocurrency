@@ -34,7 +34,7 @@
   RSI+MACD 159 and Bollinger 441.
 
 Generated outputs and historical local presentations/reports are separate from
-these committed documents. Full research parity needs the retained legacy source
-in a repository checkout; the installed runtime does not import it. Legacy removal
-and a subsequent release remain separate work after this validation/documentation stage.
-<!-- Preserve backend/ and backend_dev/ until the separately approved removal stage. -->
+these committed documents. Historical migration-parity evidence is frozen at the
+pre-removal revision; current runtime and research jobs need no retired source.
+See [legacy removal and current audits](migrations/legacy-removal.md). A subsequent
+release remains a separate action.

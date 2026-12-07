@@ -1,23 +1,68 @@
 """Scientific grid coverage and normalization of historical runtime inputs."""
 
-import json
 from itertools import product
 from pathlib import Path
 
 import pytest
-import yaml
 
-from report_jobs.audit_research_scope import (
-    normalize,
-    original_request,
-    portable,
-    research_scope_exclusion,
-    semantic_digest,
-)
-from report_jobs.validation_state import file_digest
+from report_jobs import audit_research_scope
+from report_jobs.inventory import write_inventory
+from report_jobs.protocol import research_scope_exclusion
+from report_jobs.validation_state import config_digest
 from settings import load_config, read_yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def inventory_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "repo"
+    target = "backtest_configs/macd/v1/sample.yaml"
+    source = root / target
+    source.parent.mkdir(parents=True)
+    source.write_bytes((ROOT / "backtest_configs/macd/v1/spot_long_1x.yaml").read_bytes())
+    (root / "config").mkdir()
+    (root / "config/binance_taker.yaml").write_bytes(
+        (ROOT / "config/binance_taker.yaml").read_bytes()
+    )
+    config = load_config(source, defaults_path=None)
+    write_inventory(
+        root / "docs/migrations/backtest-config-map.json",
+        dict(
+            unique_configs=1,
+            counts={"migrated": 1},
+            records=[
+                dict(
+                    target=target,
+                    config_sha256=config_digest(config),
+                    status="migrated",
+                    strategy="macd",
+                    version="v1",
+                )
+            ],
+        ),
+    )
+    monkeypatch.setattr(audit_research_scope, "EXPECTED_COUNTS", {"macd/v1": 1})
+    return root
+
+
+def test_current_inventory_audit_requires_no_migration_sources(inventory_root: Path) -> None:
+    result = audit_research_scope.audit(inventory_root, inventory_root / "audit")
+    assert result["validation_passed"] and result["indexed"] == 1
+    assert not result["errors"]
+
+
+@pytest.mark.parametrize("mutation", ["identity", "extra"])
+def test_inventory_audit_rejects_changed_or_unindexed_yaml(
+    inventory_root: Path, mutation: str
+) -> None:
+    path = inventory_root / "backtest_configs/macd/v1/sample.yaml"
+    if mutation == "identity":
+        path.write_text(path.read_text().replace("fast: 12", "fast: 11"))
+    else:
+        path.with_name("unindexed.yaml").write_bytes(path.read_bytes())
+    result = audit_research_scope.audit(inventory_root, inventory_root / "audit")
+    assert not result["validation_passed"] and result["errors"]
 
 
 @pytest.mark.parametrize("version", ["v1", "v2", "v3", "v4"])
@@ -94,47 +139,3 @@ def test_old_combined_sweep_is_not_recreated() -> None:
             directional_protection=None, reentry_lock=lock
         )
         assert research_scope_exclusion(values) is not None
-
-
-def test_normalization_preserves_allocation_and_rejects_retired_prototype() -> None:
-    config = load_config(
-        ROOT / "backtest_configs/bollinger_mr/v1/fut_ls_2x_dynamic.yaml", defaults_path=None
-    )
-    schedule = json.loads((ROOT / "config/funding/btcusdt_2024_2026.json").read_bytes())
-    profile = read_yaml(ROOT / "config/binance_taker.yaml")
-    values = config.model_dump(mode="json") | {"allocation_pct": "50"}
-    normalized = normalize(values, schedule, profile)
-    assert normalized.allocation_pct == 50 and normalized.warmup_bars == 100
-    values["strategy_parameters"] = dict(values["strategy_parameters"]) | {
-        "short_entry_cost_filter": True
-    }
-    with pytest.raises(ValueError):
-        normalize(values, schedule, profile)
-
-
-def test_matched_sizing_is_not_misclassified_as_missing() -> None:
-    config = load_config(
-        ROOT / "backtest_configs/bollinger_mr/v5/fut_ls_2x_ssl8.yaml", defaults_path=None
-    )
-    from strategies.base import ConfigTransformer
-    from strategies.registry import create_strategy
-
-    strategy = create_strategy(config)
-    assert isinstance(strategy, ConfigTransformer)
-    effective = strategy.effective_config(config)
-    assert effective.allocation_pct != config.allocation_pct
-    assert semantic_digest(config) == semantic_digest(effective)
-
-
-def test_bounded_request_reader_and_portable_schedule(tmp_path: Path) -> None:
-    config = load_config(
-        ROOT / "backtest_configs/rsi_macd/v5/fut_ls_1x_lsl4_ltp12_ssl2_stp4.yaml",
-        defaults_path=None,
-    )
-    path = tmp_path / "legacy.json"
-    values = config.model_dump(mode="json")
-    path.write_text(json.dumps({"request": values, "trades": [0] * 400000}))
-    assert original_request(path) == values
-    portable_values = portable(config, file_digest(ROOT / "config/funding/btcusdt_2024_2026.json"))
-    assert portable_values["expected_funding_times"] is None
-    assert len(yaml.safe_dump(portable_values)) < 10000
