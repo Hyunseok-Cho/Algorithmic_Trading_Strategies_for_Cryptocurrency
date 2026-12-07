@@ -3,9 +3,9 @@
 After `python -m pip install -e ".[dev]"`, choose one equivalent entry point:
 
 ```powershell
-python run_backtest.py --config backtest_configs/rsi/v3/perpetual_long_short_2x_sl4_tp8.yaml
-python -m cli --config backtest_configs/rsi/v3/perpetual_long_short_2x_sl4_tp8.yaml
-asfc --config backtest_configs/rsi/v3/perpetual_long_short_2x_sl4_tp8.yaml
+python run_backtest.py --config backtest_configs/rsi/v3/fut_ls_2x_sl4_tp8.yaml
+python -m cli --config backtest_configs/rsi/v3/fut_ls_2x_sl4_tp8.yaml
+asfc --config backtest_configs/rsi/v3/fut_ls_2x_sl4_tp8.yaml
 ```
 
 The repository script requires a checkout. `python -m cli` and the installed `asfc`
@@ -53,7 +53,7 @@ records the assumption and lack of completeness verification. Spot has no fundin
 ## Validate without running
 
 ```powershell
-python -m cli --config backtest_configs/rsi/v3/perpetual_long_short_2x_sl4_tp8.yaml --check
+python -m cli --config backtest_configs/rsi/v3/fut_ls_2x_sl4_tp8.yaml --check
 asfc --help
 ```
 
