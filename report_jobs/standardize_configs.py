@@ -69,11 +69,19 @@ def standardize(root: Path) -> dict[str, Any]:
             values["direction_mode"]
         ]
         stem = f"{market}_{side}_{values['leverage']}x"
+        if values["strategy_id"] == "bollinger_mr" and values["strategy_version"] == "v1":
+            stem += f"_{values['strategy_parameters']['exit_middle']}"
         if values["stop_loss_pct"] is not None:
             stem += f"_sl{values['stop_loss_pct']}"
         if values["take_profit_pct"] is not None:
             stem += f"_tp{values['take_profit_pct']}"
         params = values["strategy_parameters"]
+        if directional := params.get("directional_protection"):
+            for side, prefix in (("long", "l"), ("short", "s")):
+                stem += (
+                    f"_{prefix}sl{directional[side]['stop_loss_pct']}"
+                    f"_{prefix}tp{directional[side]['take_profit_pct']}"
+                )
         for key, label in (
             ("long_stop_loss_pct", "lsl"),
             ("long_take_profit_pct", "ltp"),

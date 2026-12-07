@@ -4,12 +4,12 @@
   "evaluation_end_exclusive": "2026-11-01T00:00:00Z",
   "scope": "BTC spot/perpetual 1h, four implemented strategy families; no ETH/SOL/Donchian",
   "counts": {
-    "migrated": 965,
-    "excluded": 588,
+    "migrated": 1000,
+    "excluded": 2450,
     "blocked": 1,
     "duplicate": 30
   },
-  "unique_configs": 965,
+  "unique_configs": 1000,
   "profile": "binance-taker-funded",
   "record_files": [
     "config-map/part-01.json",
@@ -22,6 +22,19 @@
     "config-map/part-08.json",
     "config-map/part-09.json",
     "config-map/part-10.json",
-    "config-map/part-11.json"
+    "config-map/part-11.json",
+    "config-map/part-12.json",
+    "config-map/part-13.json",
+    "config-map/part-14.json",
+    "config-map/part-15.json",
+    "config-map/part-16.json",
+    "config-map/part-17.json",
+    "config-map/part-18.json",
+    "config-map/part-19.json",
+    "config-map/part-20.json",
+    "config-map/part-21.json",
+    "config-map/part-22.json",
+    "config-map/part-23.json",
+    "config-map/part-24.json"
   ]
 }

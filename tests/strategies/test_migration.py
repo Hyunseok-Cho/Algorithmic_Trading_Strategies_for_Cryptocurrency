@@ -263,3 +263,58 @@ def test_later_combined_versions_require_perpetual_market() -> None:
             request = strategy.effective_config(request)
         with pytest.raises(ValueError, match="perpetual"):
             strategy.validate_config(request)
+
+
+@pytest.mark.parametrize("version", ["v4", "v5", "v6"])
+def test_selected_directional_protection_and_legacy_reference(version: str) -> None:
+    from report_jobs.legacy_reference import compare, reference_run
+
+    request = strategy_config("rsi_macd", version)
+    parameters = request.strategy_parameters | {
+        "directional_protection": {
+            "long": {"stop_loss_pct": "4", "take_profit_pct": "12"},
+            "short": {"stop_loss_pct": "2", "take_profit_pct": "4"},
+        }
+    }
+    if version != "v4":
+        parameters["reentry_lock"] = "short_only"
+    request = type(request).model_validate(
+        request.model_dump()
+        | dict(strategy_parameters=parameters, stop_loss_pct=None, take_profit_pct=None)
+    )
+    strategy = create_strategy(request)
+    assert isinstance(strategy, RSIMACDv4)
+    long = strategy.protection_for(PositionSide.LONG, request)
+    short = strategy.protection_for(PositionSide.SHORT, request)
+    assert (long.stop_loss_pct, long.take_profit_pct) == (Decimal(4), Decimal(12))
+    assert (short.stop_loss_pct, short.take_profit_pct) == (Decimal(2), Decimal(4))
+    bars = tuple(candles(([100, 100, 99, 100, 80, 88, 94, 100, 120, 112, 106, 100] * 9)[:100]))
+    current = run_backtest(request, bars)
+    reference = reference_run(ROOT, request, bars, ())
+    assert current.summary.trade_count > 0
+    assert compare(current, reference)["status"] == "matched"
+    if version == "v4":
+        assert reference["reference_adapter"] == "legacy_v5_both_locks_for_directional_v4"
+
+
+@pytest.mark.parametrize("version", ["v5", "v6"])
+@pytest.mark.parametrize("reason", ["stop_loss", "take_profit"])
+def test_selected_v5_v6_only_short_reentry_waits_for_rsi_reset(version: str, reason: str) -> None:
+    request = load_config(
+        ROOT / f"backtest_configs/rsi_macd/{version}/fut_ls_1x_lsl4_ltp12_ssl2_stp4.yaml",
+        defaults_path=None,
+    )
+    strategy = create_strategy(request)
+    assert isinstance(strategy, RSIMACDv5)
+    long_macd = MACDValue(Decimal(1), Decimal(0), Decimal(1))
+    short_macd = MACDValue(Decimal(-1), Decimal(0), Decimal(-1))
+    assert strategy._entries(Decimal(20), long_macd)[0]
+    strategy.on_risk_exit(PositionSide.LONG, reason)
+    assert strategy._entries(Decimal(20), long_macd)[0]
+    assert PositionSide.LONG not in strategy._locked_sides
+    assert strategy._entries(Decimal(80), short_macd)[1]
+    strategy.on_risk_exit(PositionSide.SHORT, reason)
+    assert not strategy._entries(Decimal(80), short_macd)[1]
+    assert PositionSide.SHORT in strategy._locked_sides
+    strategy._entries(Decimal(70), short_macd)
+    assert strategy._entries(Decimal(80), short_macd)[1]

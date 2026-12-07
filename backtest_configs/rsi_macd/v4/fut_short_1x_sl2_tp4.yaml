@@ -27,6 +27,7 @@ start_time: '2024-01-01T00:00:00Z'
 stop_loss_pct: '2'
 strategy_id: rsi_macd
 strategy_parameters:
+  directional_protection: null
   fast: 12
   lower: '38'
   rsi_period: 14
