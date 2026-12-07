@@ -6,10 +6,12 @@ RSI, MACD, RSI+MACD and Bollinger mean reversion only.
 
 ## Fixed experiment
 
-- 2,779 unique configurations after applying the seminar's version definitions.
-  The 965-case baseline is retained; 1,798 RSI+MACD V5 grid cases and 16 full-allocation
-  Bollinger V1 fixed-middle cases are added. Historical matched-allocation comparisons
-  for Bollinger V1-V4 are excluded; matched sizing belongs to V5/V6.
+- 1,000 unique configurations after applying the selected follow-up conditions.
+  RSI+MACD V4-V6 each have 15 cases: directions long/short/long-short x leverage 1-5.
+  Long protection is SL4/TP12; short protection is SL2/TP4. V5/V6 retain both-side
+  reentry locks. The former V5 SL/TP/lock sweep is excluded from the current scope.
+  Historical matched-allocation comparisons for Bollinger V1-V4 are excluded;
+  matched Bollinger sizing belongs to V5/V6.
   See runtime-scope-audit.md for exact decisions and historical validation scope.
 - Common warmup: 100 hourly bars, starting 2023-12-27 20:00 UTC.
 - Initial equity: 1,000 USDT; retain each strategy's direction, leverage, SL/TP

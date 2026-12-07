@@ -5,7 +5,7 @@ All execution settings use 2024-01-01 inclusive to 2026-11-01 exclusive (UTC), 1
 
 ## Scope decision
 
-The current inventory contains 2,779 configurations: the 965-case baseline, 1,798 missing RSI+MACD V5 grid cases and 16 Bollinger V1 fixed-middle cases at 100% allocation.
+The current inventory contains 1,000 configurations. RSI+MACD V4/V5/V6 now use only the user-selected follow-up conditions, replacing their former 1,824 configurations with 45 cases. Other versions retain 955 configurations, including 16 Bollinger V1 fixed-middle cases at 100% allocation.
 The initial audit also materialized 48 historical Bollinger V1-V3 matched-allocation comparisons. These were removed after the user clarified that the seminar's version definitions govern the research scope.
 Source: Reports/Seminar_2026-11-23/output/Cryptocurrency_Strategies_Seminar_02_EN_13_Slides_Carbon_2026-12-03.pptx, slide 6 (local reference).
 
@@ -16,11 +16,14 @@ No ETH, SOL or Donchian configuration is added. Legacy sources and presentation 
 |---|---|---:|
 | backend/scripts/run_backtest_batch.py | BTC RSI v1-v3 matrix | 286/286 |
 | backend_dev/run_bollinger_skip_sweep.py | V4: directions 2 x leverage 5 x short SL 9 x skip 4 | 360/360 |
-| backend_dev/run_v5_sweep.py | V5: leverage 5 x SL 9 x TP 10 x lock 4 | 1,800/1,800 |
+| Selected RSI+MACD follow-up protocol | V4-V6: versions 3 x directions 3 x leverage 5 | 45/45 |
+| backend_dev/run_v5_sweep.py | Historical V5 SL/TP/lock sweep | 1,800 excluded |
 
-V5 TP values are null or 4,6,8,10,12,14,16,18,20%; each is crossed with SL 2..10%.
-Locks are none, short_only, long_only and both. The five directional-protection V5 cases are separate and retained.
-The saved historical V5 CSV also has exactly 1,800 unique declared combinations.
+V4, V5 and V6 each contain five long-only cases (SL4/TP12), five short-only cases (SL2/TP4) and five long-short cases (long SL4/TP12 plus short SL2/TP4). Each direction covers leverage 1-5. V5/V6 use `reentry_lock: both`; V6 retains matched-notional sizing. The research-scope filter excludes other SL/TP/lock combinations, although the strategy API continues to support them.
+
+This explicitly extends V4 to accept asymmetric long-short protection; the retained legacy V4 only accepted common SL/TP. With these selected settings, V4 and V5 have equivalent entry/exit/lock logic. The V5 API still supports selectable lock sides; those exploratory variants are outside this batch. The reference bridge labels directional V4 comparisons as `legacy_v5_both_locks_for_directional_v4`; it does not claim that asymmetric protection existed in original V4. Legacy sources are unchanged.
+
+The saved historical V5 CSV contains 1,800 unique sweep combinations; this is historical evidence, not the current research inventory.
 
 ## Batch overrides and historical evidence
 
@@ -61,13 +64,14 @@ V5/V6 strategies with built-in matched sizing are compared using effective sizin
 | V6 | 5 |
 | Total | 441 |
 
-Correction verification: 216 report-job/configuration/strategy tests passed; static, formatting and type checks passed. Inventory paths and unique identities match all 2,779 YAMLs. Re-running the scope auditor with `--materialize supported` added zero configurations and found zero missing in-scope inputs; all 48 historical sizing overrides were explicitly excluded. No strategy calculation code changed, and a new full backtest batch was not run for this correction.
+Earlier Bollinger-only correction verification: 216 report-job/configuration/strategy tests passed; static, formatting and type checks passed. At that stage, inventory paths and unique identities matched 2,779 YAMLs, no strategy calculation code changed and no new full batch was run. The later RSI+MACD scope correction and V4 extension supersede that inventory count.
 
 ## Explicit exclusions
 
 - ETH/SOL RSI historical batch rows (572): outside BTC-only scope.
 - Donchian historical batch rows (16): outside approved four-family scope.
 - Historical Bollinger V1-V4 allocation overrides below/above 100%: outside the seminar's version definitions. This removes 48 previously materialized V1-V3 sizing comparisons; no V4 YAML needed removal.
+- RSI+MACD V4-V6 configurations outside the fixed long SL4/TP12, short SL2/TP4 and both-lock V5/V6 follow-up protocol, including the former 1,800-case V5 sweep.
 - Bollinger V4 second_short_return prototype (18) and short_entry_cost_filter prototype (18): parameters are absent from the current V4 implementation and rejected by its schema. These are retired research branches, not silently mapped to standard V4. Reintroducing either requires a separately approved implementation/version.
 
 Report readers and comparison builders do not define additional executable strategy inputs. Unit-test candle fixtures are not research experiments.
@@ -75,17 +79,17 @@ The current runtime entry points and available local historical batches have no 
 
 ## Evidence and reproduction
 
-- Full per-source audit: outputs/schema3-validation/scope/scope_audit.json (ignored, reproducible).
+- Current per-source audit: outputs/selected-combined-followups/scope/scope_audit.json (ignored, reproducible).
 - V5 historical evidence: Reports/RSI_MACD_V5_BTC_Futures/comparison.csv; 1,800 rows.
 - Configuration lineage: docs/migrations/backtest-config-map.json and its small parts.
 
 ```powershell
 python -m report_jobs.audit_research_scope
 python -m report_jobs.audit_research_scope --materialize supported
-python -m report_jobs.prepare_btc_data --output outputs/bollinger-scope-corrected-validation/data_snapshot.json
-python -m report_jobs.validate_backtests --workers 8 --output outputs/bollinger-scope-corrected-validation
-python -m report_jobs.analyze_validation --output outputs/bollinger-scope-corrected-validation
-python -m report_jobs.summarize_taker --output outputs/bollinger-scope-corrected-validation
+python -m report_jobs.prepare_btc_data --output outputs/selected-protocol-validation/data_snapshot.json
+python -m report_jobs.validate_backtests --workers 8 --output outputs/selected-protocol-validation
+python -m report_jobs.analyze_validation --output outputs/selected-protocol-validation
+python -m report_jobs.summarize_taker --output outputs/selected-protocol-validation
 ```
 
 Runtime-scope coverage and validation verdicts are separate: only the full schema-3 audit can mark the executed results validated.
@@ -93,9 +97,17 @@ Strategy comparison, final general documentation and legacy removal remain subse
 
 Historical batch checks require the optional local legacy report artifacts; a clean checkout still checks the tracked runtime grids and committed YAML coverage. The complete historical audit evidence is retained in the ignored scope audit output.
 
+## Selected RSI+MACD follow-up verification (2026-12-07)
+
+All 45 selected V4-V6 cases were executed against the existing BTC snapshot, compared with the explicitly identified references, and passed full schema-3 bundle audits within their per-version execution scopes: 15/15 each, zero differences and zero audit errors. Evidence is under `outputs/selected-combined-followups/v4/analysis/`, `v5/analysis/` and `v6/analysis/` (ignored).
+
+The 15 V4 and V5 summary-metric sets are identical for the selected both-lock settings, as expected. V4 directional cases use the labelled legacy V5 both-lock adapter described above; these are tests of the new extension, not proof of parity with original asymmetric V4 behavior.
+
+Current checks: 663 offline tests passed (18 integration/network tests deselected), static/format checks passed, and type checking passed for 113 source files. The scope auditor with materialization enabled added zero cases, found zero missing inputs and explicitly excluded all 1,800 historical sweep cases. Inventory paths and unique identities match all 1,000 current YAMLs. These focused 45-case runs do not constitute a fresh full 1,000-case execution verdict.
+
 ## Historical schema-3 validation before scope correction (2026-12-07)
 
-The earlier, broader 2,827-case inventory passed: 2,827 completed, 2,827 matched legacy references, zero failed latest records, zero differences and zero audit errors. All 489 Bollinger diagnostic comparisons passed. This is historical evidence, not a current 2,779-case validation verdict. The inventory and validator fingerprint changed with this correction; old execution inventories and summaries must not be presented as validation of the corrected scope. A fresh full audit requires a new execution output directory as shown above.
+The earlier, broader 2,827-case inventory passed: 2,827 completed, 2,827 matched legacy references, zero failed latest records, zero differences and zero audit errors. All 489 Bollinger diagnostic comparisons passed. This is historical evidence, not a current 1,000-case validation verdict. The inventory, V4 asymmetric-protection support and validator fingerprint changed with the corrections; old execution inventories and summaries must not be presented as validation of the corrected scope. A fresh full audit requires a new execution output directory as shown above.
 
 | Family | Configurations by version | Total |
 |---|---|---:|

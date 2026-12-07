@@ -72,6 +72,32 @@ def research_scope_exclusion(values: dict[str, Any]) -> str | None:
         and Decimal(str(values.get("allocation_pct", 100))) != 100
     ):
         return "Historical sizing comparison outside the seminar's Bollinger V1-V4 scope"
+    if values.get("strategy_id") == "rsi_macd" and values.get("strategy_version") in (
+        "v4",
+        "v5",
+        "v6",
+    ):
+        mode = values.get("direction_mode")
+        parameters = values.get("strategy_parameters", {})
+        if values["strategy_version"] in ("v5", "v6") and parameters.get("reentry_lock") != "both":
+            return "Follow-up experiments retain both-side reentry locks"
+        directional = parameters.get("directional_protection")
+        sides = (
+            ("long", "short")
+            if mode == "long_short"
+            else (("long",) if mode == "long_only" else ("short",))
+        )
+        for side in sides:
+            protection = directional.get(side, {}) if directional else values
+            expected = (Decimal(4), Decimal(12)) if side == "long" else (Decimal(2), Decimal(4))
+            actual = tuple(protection.get(key) for key in ("stop_loss_pct", "take_profit_pct"))
+            if (
+                any(value is None for value in actual)
+                or tuple(map(Decimal, map(str, actual))) != expected
+            ):
+                return "Follow-up SL/TP is fixed: long 4/12 and short 2/4"
+        if mode == "long_short" and not directional:
+            return "Long-short follow-up experiments require separate long/short protection"
     return None
 
 
@@ -115,7 +141,8 @@ def audit(root: Path, output: Path, *, materialize: str = "none") -> dict[str, A
         for target in existing.values()
     }
     v5_base = load_config(
-        root / "backtest_configs/rsi_macd/v5/fut_ls_2x_sl4.yaml", defaults_path=None
+        root / "backtest_configs/rsi_macd/v5/fut_ls_1x_lsl4_ltp12_ssl2_stp4.yaml",
+        defaults_path=None,
     ).model_dump(mode="json")
     records: list[dict[str, Any]] = []
     missing: dict[str, tuple[BacktestConfig, dict[str, Any]]] = {}
@@ -151,6 +178,25 @@ def audit(root: Path, output: Path, *, materialize: str = "none") -> dict[str, A
         records.append(record)
 
     sweep = root / "backend_dev/run_v5_sweep.py"
+    for version, mode, leverage in product(
+        ("v4", "v5", "v6"), ("long_only", "short_only", "long_short"), range(1, 6)
+    ):
+        values = v5_base | dict(strategy_version=version, direction_mode=mode, leverage=leverage)
+        values["strategy_parameters"] = dict(v5_base["strategy_parameters"])
+        if version == "v4":
+            values["strategy_parameters"].pop("reentry_lock")
+        if mode != "long_short":
+            values["strategy_parameters"]["directional_protection"] = None
+            values.update(
+                stop_loss_pct="4" if mode == "long_only" else "2",
+                take_profit_pct="12" if mode == "long_only" else "4",
+            )
+        consider(
+            f"selected-followup#{version}/{mode}/L{leverage}",
+            values,
+            "rsi_macd_selected_v4_v6",
+            root / "config/binance_taker.yaml",
+        )
     for leverage, stop, target, lock in product(
         range(1, 6),
         range(2, 11),
@@ -256,12 +302,10 @@ def audit(root: Path, output: Path, *, materialize: str = "none") -> dict[str, A
             ]
             stem = f"{'spot' if config.market_type.value == 'spot' else 'fut'}_{side}_{config.leverage}x"
             if config.strategy_id.value == "rsi_macd":
-                lock = str(config.strategy_parameters["reentry_lock"]).replace("_only", "")
-                stem += (
-                    f"_sl{config.stop_loss_pct}"
-                    + (f"_tp{config.take_profit_pct}" if config.take_profit_pct is not None else "")
-                    + f"_lock{lock}"
-                )
+                if config.strategy_parameters.get("directional_protection") is not None:
+                    stem += "_lsl4_ltp12_ssl2_stp4"
+                else:
+                    stem += f"_sl{config.stop_loss_pct}_tp{config.take_profit_pct}"
             else:
                 stem += f"_{config.strategy_parameters.get('exit_middle', 'dynamic')}"
             target = (

@@ -61,31 +61,33 @@ def test_bollinger_v1_keeps_fixed_and_dynamic_with_same_sizing() -> None:
         assert path.stem.endswith("_" + read_yaml(path)["strategy_parameters"]["exit_middle"])
 
 
-def test_v5_common_grid_covers_all_1800_legacy_combinations() -> None:
+@pytest.mark.parametrize("version", ["v4", "v5", "v6"])
+def test_combined_followups_use_selected_protection(version: str) -> None:
     actual = []
-    for path in (ROOT / "backtest_configs/rsi_macd/v5").glob("*.yaml"):
+    for path in (ROOT / "backtest_configs/rsi_macd" / version).glob("*.yaml"):
         values = read_yaml(path)
-        params = values["strategy_parameters"]
-        if params.get("directional_protection") is not None:
-            continue
-        actual.append(
-            (
-                values["leverage"],
-                str(values["stop_loss_pct"]),
-                None if values["take_profit_pct"] is None else str(values["take_profit_pct"]),
-                params["reentry_lock"],
-            )
+        assert research_scope_exclusion(values) is None
+        assert values["market_type"] == "perpetual"
+        actual.append((values["direction_mode"], values["leverage"]))
+        if values["direction_mode"] == "long_short":
+            assert values["strategy_parameters"]["directional_protection"] == {
+                "long": {"stop_loss_pct": "4", "take_profit_pct": "12"},
+                "short": {"stop_loss_pct": "2", "take_profit_pct": "4"},
+            }
+    assert len(actual) == len(set(actual)) == 15
+    assert set(actual) == set(product(("long_only", "short_only", "long_short"), range(1, 6)))
+
+
+def test_old_combined_sweep_is_not_recreated() -> None:
+    base = read_yaml(ROOT / "backtest_configs/rsi_macd/v5/fut_ls_1x_lsl4_ltp12_ssl2_stp4.yaml")
+    for stop, target, lock in product(
+        range(2, 11), (None, *range(4, 21, 2)), ("none", "short_only", "long_only", "both")
+    ):
+        values = base | dict(stop_loss_pct=stop, take_profit_pct=target)
+        values["strategy_parameters"] = dict(base["strategy_parameters"]) | dict(
+            directional_protection=None, reentry_lock=lock
         )
-    expected = set(
-        product(
-            range(1, 6),
-            map(str, range(2, 11)),
-            (None, *map(str, range(4, 21, 2))),
-            ("none", "short_only", "long_only", "both"),
-        )
-    )
-    assert len(actual) == len(set(actual)) == 1800
-    assert set(actual) == expected
+        assert research_scope_exclusion(values) is not None
 
 
 def test_normalization_preserves_allocation_and_rejects_retired_prototype() -> None:
@@ -120,7 +122,8 @@ def test_matched_sizing_is_not_misclassified_as_missing() -> None:
 
 def test_bounded_request_reader_and_portable_schedule(tmp_path: Path) -> None:
     config = load_config(
-        ROOT / "backtest_configs/rsi_macd/v5/fut_ls_2x_sl4.yaml", defaults_path=None
+        ROOT / "backtest_configs/rsi_macd/v5/fut_ls_1x_lsl4_ltp12_ssl2_stp4.yaml",
+        defaults_path=None,
     )
     path = tmp_path / "legacy.json"
     values = config.model_dump(mode="json")

@@ -20,7 +20,7 @@ from strategies.rsi.v3 import RSIv3
 from strategies.rsi_macd.v1 import CombinedParameters, RSIMACDv1
 from strategies.rsi_macd.v2 import RSIMACDv2
 from strategies.rsi_macd.v3 import RSIMACDv3
-from strategies.rsi_macd.v4 import RSIMACDv4
+from strategies.rsi_macd.v4 import CombinedV4Parameters, RSIMACDv4
 from strategies.rsi_macd.v5 import CombinedV5Parameters, RSIMACDv5
 from strategies.rsi_macd.v6 import RSIMACDv6
 
@@ -41,7 +41,7 @@ FACTORIES: dict[tuple[StrategyId, str], Callable[[BacktestConfig], Strategy]] = 
     (StrategyId.RSI_MACD, "v1"): _factory(RSIMACDv1, CombinedParameters),
     (StrategyId.RSI_MACD, "v2"): _factory(RSIMACDv2, CombinedParameters),
     (StrategyId.RSI_MACD, "v3"): _factory(RSIMACDv3, CombinedParameters),
-    (StrategyId.RSI_MACD, "v4"): _factory(RSIMACDv4, CombinedParameters),
+    (StrategyId.RSI_MACD, "v4"): _factory(RSIMACDv4, CombinedV4Parameters),
     (StrategyId.RSI_MACD, "v5"): _factory(RSIMACDv5, CombinedV5Parameters),
     (StrategyId.RSI_MACD, "v6"): _factory(RSIMACDv6, CombinedV5Parameters),
     (StrategyId.BOLLINGER_MR, "v1"): _factory(BollingerV1, BollingerParameters),

@@ -29,12 +29,26 @@ def reference_run(
     else:
         module = f"backend_dev.strategies.{family}.{version}"
     parameters = dict(config.strategy_parameters)
+    directional_v4 = (
+        family == "rsi_macd"
+        and version == "v4"
+        and parameters.get("directional_protection") is not None
+    )
+    if directional_v4:
+        # Legacy V4 lacks asymmetric protection. Use the explicitly equivalent
+        # legacy V5 both-lock branch as a reference for this new V4 extension.
+        module = "backend_dev.strategies.rsi_macd.v5"
+        parameters["reentry_lock"] = "both"
+    elif family == "rsi_macd" and version == "v4":
+        parameters.pop("directional_protection", None)
     if family == "bollinger_mr" and version != "v1":
         if parameters.pop("exit_middle", "dynamic") != "dynamic":
             raise ValueError("Legacy version does not support fixed middle")
         if version in ("v4", "v5", "v6") and parameters.get("short_exit_at_middle") is False:
             parameters.pop("short_exit_at_middle")
     strategy = importlib.import_module(module).UserStrategy(**parameters)
+    if directional_v4:
+        strategy.strategy_version = "v4"
     dto = importlib.import_module("trading_lab.application.dto")
     values = config.model_dump(mode="json", exclude={"risk_free_rate_annual"})
     values["strategy_parameters"] = parameters
@@ -84,6 +98,7 @@ def reference_run(
     ]
     position = portfolio.position
     return {
+        "reference_adapter": "legacy_v5_both_locks_for_directional_v4" if directional_v4 else None,
         "strategy_diagnostics": {
             "counters": counters,
             "signal_bands": band_snapshots,
