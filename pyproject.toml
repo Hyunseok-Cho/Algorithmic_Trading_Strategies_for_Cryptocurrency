@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "asfc"
 version = "0.0.2"
-description = "Cryptocurrency backtesting research toolkit (migration in progress)"
+description = "Cryptocurrency backtesting research toolkit"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
