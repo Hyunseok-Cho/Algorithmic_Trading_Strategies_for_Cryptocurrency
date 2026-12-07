@@ -12,7 +12,12 @@ from report_jobs import analyze_validation, validate_backtests
 from report_jobs.inventory import read_inventory
 from report_jobs.standardize_configs import standardize
 from report_jobs.summarize_taker import summarize as publish
-from report_jobs.validation_state import reusable_record, validation_fingerprint
+from report_jobs.validation_state import (
+    AUDIT_SCHEMA,
+    VALIDATION_KIND,
+    reusable_record,
+    validation_fingerprint,
+)
 from reporting.service import _code_identity
 from settings import effective_config, load_config
 from tests.fixtures.validation import validation_case
@@ -61,6 +66,19 @@ def test_valid_full_analysis_can_publish(tmp_path: Path, monkeypatch: pytest.Mon
     assert (output / "analysis/README.md").is_file()
 
 
+def test_publication_rejects_changed_production_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from report_jobs import summarize_taker
+
+    root, output, _, _ = validation_case(tmp_path)
+    assert analyze_validation.summarize(root, output)["validation_passed"]
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(summarize_taker, "_code_identity", lambda: (None, False, "changed"))
+    with pytest.raises(ValueError, match="stale"):
+        publish(output)
+
+
 @pytest.mark.parametrize("passed", [True, False])
 def test_analysis_cli_exit_code(monkeypatch: pytest.MonkeyPatch, passed: bool) -> None:
     monkeypatch.setattr(sys, "argv", ["analyze_validation"])
@@ -87,15 +105,21 @@ def test_batch_cli_exit_code(monkeypatch: pytest.MonkeyPatch, passed: bool) -> N
 
 
 @pytest.mark.parametrize(
-    "status,parity,passed",
+    "status,kind,passed",
     [
-        ("completed", "matched", True),
-        ("failed", "matched", False),
-        ("completed", "different", False),
+        ("completed", "report_integrity", True),
+        ("failed", "report_integrity", False),
+        ("completed", "wrong_method", False),
     ],
 )
+@pytest.mark.parametrize("representatives", [False, True])
 def test_resume_retries_latest_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str, parity: str, passed: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    kind: str,
+    passed: bool,
+    representatives: bool,
 ) -> None:
     root, output, _, row = validation_case(tmp_path)
     failed = row | {"status": "failed", "error": "last attempt failed"}
@@ -115,28 +139,32 @@ def test_resume_retries_latest_failure(
         def submit(self, fn: Any, *args: Any) -> Future[dict[str, Any]]:
             submissions.append(args)
             future: Future[dict[str, Any]] = Future()
-            future.set_result(row | {"seconds": 0, "status": status, "parity": {"status": parity}})
+            future.set_result(row | {"seconds": 0, "status": status, "validation_kind": kind})
             return future
 
     monkeypatch.setattr(validate_backtests, "ProcessPoolExecutor", Pool)
     assert (
-        validate_backtests.run(root, output, representatives=False, workers=1, resume=True)
+        validate_backtests.run(
+            root, output, representatives=representatives, workers=1, resume=True
+        )
         is passed
     )
     assert len(submissions) == 1
+    assert (output / "runs.jsonl").is_file()
+    assert not (output / "representatives.jsonl").exists()
 
 
 @pytest.mark.parametrize(
-    "relative", ["backend_dev/strategies/probe.py", "report_jobs/legacy_reference.py"]
+    "relative", ["report_jobs/protocol.py", "report_jobs/validate_backtests.py"]
 )
-def test_reference_and_comparator_changes_invalidate_cache(tmp_path: Path, relative: str) -> None:
+def test_report_audit_changes_invalidate_cache(tmp_path: Path, relative: str) -> None:
     root, output, _, row = validation_case(tmp_path)
     item = read_inventory(output / "execution_inventory.json")["records"][0]
     before = validation_fingerprint(root)
     assert reusable_record(root, row, item, _code_identity()[2], before)
     changed = root / relative
     changed.parent.mkdir(parents=True, exist_ok=True)
-    changed.write_text("# Changed comparison implementation\n")
+    changed.write_text("# Changed audit implementation\n")
     after = validation_fingerprint(root)
     assert before != after
     assert not reusable_record(root, row, item, _code_identity()[2], after)
@@ -193,23 +221,7 @@ def test_corrupt_cached_result_is_not_reused(tmp_path: Path, mutation: str) -> N
     assert not reusable_record(root, row, item, _code_identity()[2], validation_fingerprint(root))
 
 
-def test_diagnostics_cannot_revive_latest_failed_run(tmp_path: Path) -> None:
-    root, output, _, row = validation_case(tmp_path)
-    (output / "bollinger_diagnostics.json").write_text(json.dumps({row["config_sha256"]: row}))
-    write_row(output, row | {"status": "failed"})
-    with pytest.raises(ValueError, match="incomplete"):
-        analyze_validation.summarize(root, output)
-
-
-def test_diagnostics_cannot_replace_ledger_summary(tmp_path: Path) -> None:
-    root, output, _, row = validation_case(tmp_path)
-    (output / "bollinger_diagnostics.json").write_text(json.dumps({row["config_sha256"]: row}))
-    row["summary"]["total_return_pct"] = "999"
-    write_row(output, row)
-    assert not analyze_validation.summarize(root, output)["validation_passed"]
-
-
-def test_execute_exports_a_bound_actual_legacy_comparison(
+def test_execute_exports_a_bound_production_report(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from report_jobs.validation_state import bound_report_errors, config_digest
@@ -225,7 +237,8 @@ def test_execute_exports_a_bound_actual_legacy_comparison(
     )
     monkeypatch.setattr(validate_backtests, "inputs", lambda _: (tuple(candles(prices)), ()))
     row = validate_backtests.execute(str(ROOT), str(tmp_path / "runs"), item)
-    assert row["status"] == "completed" and row["parity"]["status"] == "matched"
+    assert row["status"] == "completed" and row["validation_kind"] == VALIDATION_KIND
+    assert row["audit_schema"] == AUDIT_SCHEMA and "parity" not in row
     assert not bound_report_errors(Path(row["report_dir"]), row, item, ROOT)
 
 
@@ -235,3 +248,64 @@ def test_execute_rejects_mislabelled_inventory_before_data_loading(tmp_path: Pat
     item["strategy"] = "rsi"
     result = validate_backtests.execute(str(root), str(output), item)
     assert result["status"] == "failed" and "strategy/version" in result["error"]
+
+
+def test_schema3_parity_is_not_promoted_to_current_integrity(tmp_path: Path) -> None:
+    root, output, _, row = validation_case(tmp_path)
+    analyze_validation.summarize(root, output)
+    analysis_path = output / "analysis/analysis.json"
+    before = analysis_path.read_bytes()
+    item = read_inventory(output / "execution_inventory.json")["records"][0]
+    row.pop("audit_schema")
+    row.pop("validation_kind")
+    row.update(comparison_schema=3, parity={"status": "matched"})
+    write_row(output, row)
+    assert not reusable_record(root, row, item, _code_identity()[2], validation_fingerprint(root))
+    with pytest.raises(ValueError, match="Historical/different"):
+        analyze_validation.summarize(root, output)
+    assert analysis_path.read_bytes() == before
+
+
+def test_rehashed_diagnostics_still_require_typed_binding(tmp_path: Path) -> None:
+    from report_jobs.validation_state import bundle_errors, file_digest
+
+    root, output, folder, _ = validation_case(tmp_path)
+    diagnostics = folder / "diagnostics.json"
+    payload = json.loads(diagnostics.read_text())
+    payload["strategy_counters"] = {"unexpected": 1}
+    diagnostics.write_text(json.dumps(payload))
+    manifest_path = folder / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["files"]["diagnostics.json"].update(
+        bytes=diagnostics.stat().st_size, sha256=file_digest(diagnostics)
+    )
+    manifest_path.write_text(json.dumps(manifest))
+    assert not bundle_errors(folder)
+    result = analyze_validation.summarize(root, output)
+    assert not result["validation_passed"]
+    assert "Diagnostics/report mismatch" in str(result["audit_errors"])
+
+
+def test_source_yaml_bytes_are_bound_even_when_semantics_unchanged(tmp_path: Path) -> None:
+    root, output, _, row = validation_case(tmp_path)
+    path = root / row["config"]
+    path.write_text(path.read_text() + "\n# Changed source bytes\n")
+    result = analyze_validation.summarize(root, output)
+    assert not result["validation_passed"]
+    assert "Source YAML bytes changed" in str(result["audit_errors"])
+
+
+def test_historical_output_directory_is_not_overwritten(tmp_path: Path) -> None:
+    root, output, _, _ = validation_case(tmp_path)
+    path = output / "execution_inventory.json"
+    selection = json.loads(path.read_text())
+    selection.pop("audit_schema")
+    path.write_text(json.dumps(selection))
+    before = path.read_bytes()
+    ledger_before = (output / "runs.jsonl").read_bytes()
+    with pytest.raises(ValueError, match="different validation schema"):
+        validate_backtests.run(root, output, representatives=False, workers=1, resume=True)
+    with pytest.raises(ValueError, match="Historical/different"):
+        analyze_validation.summarize(root, output)
+    assert path.read_bytes() == before
+    assert (output / "runs.jsonl").read_bytes() == ledger_before

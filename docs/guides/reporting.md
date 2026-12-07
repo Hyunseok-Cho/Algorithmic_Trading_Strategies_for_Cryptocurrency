@@ -3,7 +3,7 @@
 `reporting.ReportService` runs a validated YAML configuration against caller-supplied
 candles/funding and publishes a complete report bundle. It performs no exchange calls,
 implicit data sync, database migrations, or dotenv loading. The CLI connects this API to PostgreSQL; see [cli.md](cli.md).
-Legacy `backend/` and `backend_dev/` directories are reference-only during migration.
+Historical parity evidence is archived; current exports require only the production packages.
 
 ## Python API
 
@@ -146,4 +146,6 @@ partial/open trades, UTC day boundaries, one-year Calmar/Sortino, diagnostics, e
 serialization, CSV/Excel contents and charts, manifest hashes, non-overwriting exports,
 input-fingerprint mismatch and failure cleanup. Each of the 18 versions also runs a
 one-month stored-data/YAML-to-report integration on synthetic candles. Report outputs
-run in CI on Ubuntu and Windows. Full historical-data parity remains a separate check.
+run in CI on Ubuntu and Windows. The completed pre-removal historical parity is archived separately. Current
+research batches audit report integrity without executing retired implementations;
+see [the removal record](../migrations/legacy-removal.md).

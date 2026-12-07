@@ -1,11 +1,17 @@
 # Runtime experiment scope audit
 
+This document preserves the pre-removal migration audit and its decision history.
+Source/script paths below are historical provenance labels available at revision
+`6294016a`, not current filesystem dependencies. Current auditing reads only the
+committed inventory and YAMLs; see [legacy-removal.md](legacy-removal.md).
+
+
 Approved scope: BTC spot and USDT perpetual, one-hour bars; RSI, MACD, RSI+MACD and Bollinger mean reversion.
 All execution settings use 2024-01-01 inclusive to 2026-11-01 exclusive (UTC), 100-hour warmup, the approved taker profile and historical perpetual funding.
 
-## Final authoritative validation
+## Pre-removal full validation
 
-The current 1,000-case inventory was freshly executed and fully audited on
+The pre-removal 1,000-case inventory was freshly executed and fully audited on
 2026-12-07: 1,000 completed and matched, zero failed records, differences or audit
 errors; all 441 Bollinger diagnostic comparisons passed. Runtime-scope coverage
 has zero missing supported inputs. See the [final validation record](../research/final-validation.md)
@@ -89,23 +95,22 @@ The current runtime entry points and available local historical batches have no 
 
 ## Evidence and reproduction
 
-- Current per-source audit: outputs/final-scope-audit/scope_audit.json (ignored, reproducible).
+- Historical per-source audit: outputs/final-scope-audit/scope_audit.json (ignored, reproducible).
 - V5 historical evidence: Reports/RSI_MACD_V5_BTC_Futures/comparison.csv; 1,800 rows.
 - Configuration lineage: docs/migrations/backtest-config-map.json and its small parts.
 
 ```powershell
-python -m report_jobs.audit_research_scope
-python -m report_jobs.audit_research_scope --materialize supported
-python -m report_jobs.prepare_btc_data --output outputs/final-validation/data_snapshot.json
-python -m report_jobs.validate_backtests --workers 8 --output outputs/final-validation
-python -m report_jobs.analyze_validation --output outputs/final-validation
-python -m report_jobs.summarize_taker --output outputs/final-validation
+python -m report_jobs.audit_research_scope --output outputs/research-scope
+python -m report_jobs.prepare_btc_data --output outputs/research-validation/data_snapshot.json
+python -m report_jobs.validate_backtests --workers 8 --output outputs/research-validation
+python -m report_jobs.analyze_validation --output outputs/research-validation
+python -m report_jobs.summarize_taker --output outputs/research-validation
 ```
 
-Runtime-scope coverage and validation verdicts are separate: only the full schema-3 audit can mark the executed results validated.
-Strategy comparison, final general documentation and legacy removal remain subsequent work; legacy code is kept as the reference for this stage.
+Runtime-scope coverage and output verdicts are separate. Historical schema-3 parity belongs to the pre-removal revision; current full audits use schema-4 report integrity.
+The comparison and final guides are complete, and legacy removal is documented in the removal record.
 
-Historical batch checks require the optional local legacy report artifacts; a clean checkout still checks the tracked runtime grids and committed YAML coverage. The complete historical audit evidence is retained in the ignored scope audit output.
+The historical batch audit required local legacy report artifacts. Current clean checkouts audit the committed 1,000-case inventory without those artifacts.
 
 ## Selected RSI+MACD follow-up verification (2026-12-07)
 

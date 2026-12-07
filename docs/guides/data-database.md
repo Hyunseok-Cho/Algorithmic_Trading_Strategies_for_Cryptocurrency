@@ -21,8 +21,6 @@ host port is 5433. Run Docker Desktop before starting that service.
 
 This creates `asfc_markets`, `asfc_candles`, `asfc_funding_rates`, and `asfc_alembic_version`. Tables use exact NUMERIC prices/rates and timezone-aware timestamps. Composite keys support symbol/time range queries and prevent duplicate records. Database constraints independently enforce supported markets, hourly candles, OHLC bounds, finite numbers, and perpetual funding.
 
-<!-- Migration in progress: do not modify backend/ or backend_dev/ or their existing data. -->
-
 ASFC uses separate table names and migration history. Existing datasets are neither copied nor changed automatically. To use the new repository, collect into the ASFC tables; any future transfer of saved data needs an explicit validated migration. Autogeneration is restricted to ASFC tables. Downgrades explicitly remove ASFC tables and their contents, so do not run downgrade against data you need to keep.
 
 ## Collect and store closed candles

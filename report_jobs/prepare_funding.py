@@ -11,7 +11,7 @@ from data.validation import validate_funding
 from database.connection import DatabaseSettings, build_engine, session_factory, transaction
 from database.repository import MarketDataRepository
 from guardrails.enums import MarketType, Symbol
-from report_jobs.migrate_configs import END, START
+from report_jobs.protocol import END, START
 
 
 def prepare(root: Path) -> None:

@@ -1,5 +1,9 @@
 # Final BTC validation record
 
+Historical pre-removal numerical snapshot. The recorded schema-3 results remain
+valid evidence for that revision; current schema-4 tools audit report integrity
+without executing retired engines. See [the removal record](../migrations/legacy-removal.md).
+
 Completed snapshot: 2026-12-07. The final current inventory, rather than a selected subset or a historical superseded grid, was executed from scratch and audited in full.
 
 ## Verdict
@@ -77,4 +81,4 @@ Large reproducible evidence remains ignored; the committed [comparison report](s
 
 This establishes agreement with a declared simulator and internally consistent reports. It does not validate real Binance matching, account tiers, funding-wallet priority, mark-price liquidation, bracket rules, partial fills, liquidity, latency or unknown intrabar paths. The selected grids are in-sample, and their maxima are not unbiased future-performance estimates. See [the full protocol](../migrations/validation-protocol.md).
 
-Legacy removal was not performed. Keep the references until the separately approved removal/archive stage; a release also remains a separate action.
+At this numerical snapshot the references were retained. The subsequent approved cleanup is documented in [the removal record](../migrations/legacy-removal.md); the measured historical results above are unchanged. A release remains a separate action.

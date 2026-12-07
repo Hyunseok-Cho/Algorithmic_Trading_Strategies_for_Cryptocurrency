@@ -124,7 +124,7 @@ def main() -> None:
         help="Explicitly download/upsert all required candles; default only audits existing DB data",
     )
     parser.add_argument(
-        "--output", type=Path, default=Path("outputs/migration-validation/data_snapshot.json")
+        "--output", type=Path, default=Path("outputs/research-validation/data_snapshot.json")
     )
     args = parser.parse_args()
     print(json.dumps(audit(Path.cwd(), args.output, sync=args.sync)))

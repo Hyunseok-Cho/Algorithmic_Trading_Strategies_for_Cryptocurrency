@@ -1,5 +1,9 @@
 # BTC strategy comparison: final 1,000-case inventory
 
+Historical pre-removal numerical snapshot. The recorded schema-3 results remain
+valid evidence for that revision; current schema-4 tools audit report integrity
+without executing retired engines. See [the removal record](../migrations/legacy-removal.md).
+
 Research snapshot: 2026-12-07. Every included configuration completed and passed reference comparison and the full schema-3 audit. This report uses only `outputs/final-validation/`; earlier 2,827-case and both-lock V5/V6 batches are superseded.
 
 ## Experiment and interpretation
