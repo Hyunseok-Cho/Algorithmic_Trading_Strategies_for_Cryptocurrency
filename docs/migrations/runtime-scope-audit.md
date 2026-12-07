@@ -19,9 +19,9 @@ No ETH, SOL or Donchian configuration is added. Legacy sources and presentation 
 | Selected RSI+MACD follow-up protocol | V4-V6: versions 3 x directions 3 x leverage 5 | 45/45 |
 | backend_dev/run_v5_sweep.py | Historical V5 SL/TP/lock sweep | 1,800 excluded |
 
-V4, V5 and V6 each contain five long-only cases (SL4/TP12), five short-only cases (SL2/TP4) and five long-short cases (long SL4/TP12 plus short SL2/TP4). Each direction covers leverage 1-5. V5/V6 use `reentry_lock: both`; V6 retains matched-notional sizing. The research-scope filter excludes other SL/TP/lock combinations, although the strategy API continues to support them.
+V4, V5 and V6 each contain five long-only cases (SL4/TP12), five short-only cases (SL2/TP4) and five long-short cases (long SL4/TP12 plus short SL2/TP4). Each direction covers leverage 1-5. V4 locks both sides after SL/TP until RSI resets. V5/V6 use `reentry_lock: short_only`: long reentries remain unlocked, while shorts wait for RSI reset. V6 retains matched-notional sizing. The research-scope filter excludes other SL/TP/lock combinations, although the strategy API continues to support them.
 
-This explicitly extends V4 to accept asymmetric long-short protection; the retained legacy V4 only accepted common SL/TP. With these selected settings, V4 and V5 have equivalent entry/exit/lock logic. The V5 API still supports selectable lock sides; those exploratory variants are outside this batch. The reference bridge labels directional V4 comparisons as `legacy_v5_both_locks_for_directional_v4`; it does not claim that asymmetric protection existed in original V4. Legacy sources are unchanged.
+This explicitly extends V4 to accept asymmetric long-short protection; the retained legacy V4 only accepted common SL/TP. V4 and V5 differ in long reentry locking; V6 keeps V5 decisions and adjusts sizing. The V5 API still supports other lock modes, but those exploratory variants are outside this batch. The reference bridge labels directional V4 comparisons as `legacy_v5_both_locks_for_directional_v4`; that adapter applies only to V4, not the short-only V5/V6 references, and does not claim that asymmetric protection existed in original V4. Legacy sources are unchanged.
 
 The saved historical V5 CSV contains 1,800 unique sweep combinations; this is historical evidence, not the current research inventory.
 
@@ -71,7 +71,7 @@ Earlier Bollinger-only correction verification: 216 report-job/configuration/str
 - ETH/SOL RSI historical batch rows (572): outside BTC-only scope.
 - Donchian historical batch rows (16): outside approved four-family scope.
 - Historical Bollinger V1-V4 allocation overrides below/above 100%: outside the seminar's version definitions. This removes 48 previously materialized V1-V3 sizing comparisons; no V4 YAML needed removal.
-- RSI+MACD V4-V6 configurations outside the fixed long SL4/TP12, short SL2/TP4 and both-lock V5/V6 follow-up protocol, including the former 1,800-case V5 sweep.
+- RSI+MACD V4-V6 configurations outside the fixed long SL4/TP12, short SL2/TP4, both-side V4 locks and short-only V5/V6 locks, including the former 1,800-case V5 sweep.
 - Bollinger V4 second_short_return prototype (18) and short_entry_cost_filter prototype (18): parameters are absent from the current V4 implementation and rejected by its schema. These are retired research branches, not silently mapped to standard V4. Reintroducing either requires a separately approved implementation/version.
 
 Report readers and comparison builders do not define additional executable strategy inputs. Unit-test candle fixtures are not research experiments.
@@ -99,11 +99,13 @@ Historical batch checks require the optional local legacy report artifacts; a cl
 
 ## Selected RSI+MACD follow-up verification (2026-12-07)
 
-All 45 selected V4-V6 cases were executed against the existing BTC snapshot, compared with the explicitly identified references, and passed full schema-3 bundle audits within their per-version execution scopes: 15/15 each, zero differences and zero audit errors. Evidence is under `outputs/selected-combined-followups/v4/analysis/`, `v5/analysis/` and `v6/analysis/` (ignored).
+The earlier 45-case run under `outputs/selected-combined-followups/` used both-side locks in V5/V6 and is superseded by the short-only correction. Its identical V4/V5 results are not evidence for the intended version difference. Corrected verification evidence is recorded separately under `outputs/short-only-followups/`.
 
-The 15 V4 and V5 summary-metric sets are identical for the selected both-lock settings, as expected. V4 directional cases use the labelled legacy V5 both-lock adapter described above; these are tests of the new extension, not proof of parity with original asymmetric V4 behavior.
+V4 directional cases use the labelled legacy V5 both-lock adapter described above; these test the new extension, not original asymmetric V4 behavior. V5/V6 references use their own retained implementations with `short_only`.
 
-Current checks: 663 offline tests passed (18 integration/network tests deselected), static/format checks passed, and type checking passed for 113 source files. The scope auditor with materialization enabled added zero cases, found zero missing inputs and explicitly excluded all 1,800 historical sweep cases. Inventory paths and unique identities match all 1,000 current YAMLs. These focused 45-case runs do not constitute a fresh full 1,000-case execution verdict.
+Corrected verification: V5/V6's 30 cases plus V4's 15 control cases were executed again against the BTC snapshot, and all 45 reference comparisons and per-version full schema-3 bundle audits passed with zero differences and zero audit errors. Evidence: `outputs/short-only-followups/{v4,v5,v6}/analysis/analysis.json`. V4 and V5 match in all five short-only runs but differ in all five long-only and all five long-short runs, confirming the intended effect of removing long reentry locks.
+
+All 667 offline tests passed (18 integration/network tests deselected), including SL and TP exits for both V5/V6: longs remain eligible without an RSI reset, while shorts are blocked until RSI resets. Static/format checks and type checking of 113 source files passed. The scope audit covered all 45 selected cases, added zero configurations and found zero missing inputs. Total inventory remains 1,000 unique YAMLs. These focused checks do not claim a fresh full 1,000-case execution verdict or remote CI results.
 
 ## Historical schema-3 validation before scope correction (2026-12-07)
 

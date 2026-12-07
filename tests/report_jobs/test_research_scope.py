@@ -67,6 +67,12 @@ def test_combined_followups_use_selected_protection(version: str) -> None:
     for path in (ROOT / "backtest_configs/rsi_macd" / version).glob("*.yaml"):
         values = read_yaml(path)
         assert research_scope_exclusion(values) is None
+        if version in ("v5", "v6"):
+            assert values["strategy_parameters"]["reentry_lock"] == "short_only"
+            both_locked = values | {
+                "strategy_parameters": values["strategy_parameters"] | {"reentry_lock": "both"}
+            }
+            assert research_scope_exclusion(both_locked) is not None
         assert values["market_type"] == "perpetual"
         actual.append((values["direction_mode"], values["leverage"]))
         if values["direction_mode"] == "long_short":

@@ -277,7 +277,7 @@ def test_selected_directional_protection_and_legacy_reference(version: str) -> N
         }
     }
     if version != "v4":
-        parameters["reentry_lock"] = "both"
+        parameters["reentry_lock"] = "short_only"
     request = type(request).model_validate(
         request.model_dump()
         | dict(strategy_parameters=parameters, stop_loss_pct=None, take_profit_pct=None)
@@ -295,3 +295,26 @@ def test_selected_directional_protection_and_legacy_reference(version: str) -> N
     assert compare(current, reference)["status"] == "matched"
     if version == "v4":
         assert reference["reference_adapter"] == "legacy_v5_both_locks_for_directional_v4"
+
+
+@pytest.mark.parametrize("version", ["v5", "v6"])
+@pytest.mark.parametrize("reason", ["stop_loss", "take_profit"])
+def test_selected_v5_v6_only_short_reentry_waits_for_rsi_reset(version: str, reason: str) -> None:
+    request = load_config(
+        ROOT / f"backtest_configs/rsi_macd/{version}/fut_ls_1x_lsl4_ltp12_ssl2_stp4.yaml",
+        defaults_path=None,
+    )
+    strategy = create_strategy(request)
+    assert isinstance(strategy, RSIMACDv5)
+    long_macd = MACDValue(Decimal(1), Decimal(0), Decimal(1))
+    short_macd = MACDValue(Decimal(-1), Decimal(0), Decimal(-1))
+    assert strategy._entries(Decimal(20), long_macd)[0]
+    strategy.on_risk_exit(PositionSide.LONG, reason)
+    assert strategy._entries(Decimal(20), long_macd)[0]
+    assert PositionSide.LONG not in strategy._locked_sides
+    assert strategy._entries(Decimal(80), short_macd)[1]
+    strategy.on_risk_exit(PositionSide.SHORT, reason)
+    assert not strategy._entries(Decimal(80), short_macd)[1]
+    assert PositionSide.SHORT in strategy._locked_sides
+    strategy._entries(Decimal(70), short_macd)
+    assert strategy._entries(Decimal(80), short_macd)[1]

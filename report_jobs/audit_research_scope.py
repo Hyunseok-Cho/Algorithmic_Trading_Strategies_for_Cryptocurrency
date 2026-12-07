@@ -79,8 +79,11 @@ def research_scope_exclusion(values: dict[str, Any]) -> str | None:
     ):
         mode = values.get("direction_mode")
         parameters = values.get("strategy_parameters", {})
-        if values["strategy_version"] in ("v5", "v6") and parameters.get("reentry_lock") != "both":
-            return "Follow-up experiments retain both-side reentry locks"
+        if (
+            values["strategy_version"] in ("v5", "v6")
+            and parameters.get("reentry_lock") != "short_only"
+        ):
+            return "V5/V6 follow-up experiments apply reentry locks to shorts only"
         directional = parameters.get("directional_protection")
         sides = (
             ("long", "short")

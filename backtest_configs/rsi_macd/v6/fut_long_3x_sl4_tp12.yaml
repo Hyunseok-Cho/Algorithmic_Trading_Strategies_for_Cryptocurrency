@@ -30,7 +30,7 @@ strategy_parameters:
   directional_protection: null
   fast: 12
   lower: '38'
-  reentry_lock: both
+  reentry_lock: short_only
   rsi_period: 14
   signal: 9
   slow: 26
