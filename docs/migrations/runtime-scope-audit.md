@@ -77,3 +77,28 @@ Runtime-scope coverage and validation verdicts are separate: only the full schem
 Strategy comparison, final general documentation and legacy removal remain subsequent work; legacy code is kept as the reference for this stage.
 
 Historical batch checks require the optional local legacy report artifacts; a clean checkout still checks the tracked runtime grids and committed YAML coverage. The complete historical audit evidence is retained in the ignored scope audit output.
+
+## Completed schema-3 validation (2026-12-07)
+
+The full audit passed for all 2,827 canonical configurations: 2,827 completed, 2,827 matched legacy references, zero failed latest records, zero differences and zero audit errors. All 489 Bollinger diagnostic comparisons passed. Supported in-scope gaps remaining: zero.
+
+| Family | Configurations by version | Total |
+|---|---|---:|
+| RSI | V1: 16; V2: 135; V3: 135 | 286 |
+| MACD | V1: 6; V2: 54; V3: 54 | 114 |
+| RSI+MACD | V1: 6; V2: 54; V3: 54; V4: 13; V5: 1,805; V6: 6 | 1,938 |
+| Bollinger | V1: 56; V2: 28; V3: 29; V4: 360; V5: 11; V6: 5 | 489 |
+
+The shared snapshot contains 24,940 hourly candles per market (24,840 evaluation candles plus 100 warmup candles), and 3,105 historical perpetual funding events. The audit checks bundle checksums, applied configuration and identities, source and data fingerprints, typed report bindings and result invariants in addition to legacy parity.
+
+- Legacy source SHA-256: `20cf0b77fa2e2003d6a9568a203ee57e7c98651a78c2520ba07b1c42ac8e3c79`.
+- Current model SHA-256: `06129856e3b11c9272e2e3abbf56878fda32fee091a9d71e9f4b73ebe42c4223`.
+- Validation code SHA-256: `1ff6a33f275eb778ab24777252900c06150e87ca79792fc4e16e5557d82faca2`.
+- Full evidence: `outputs/schema3-validation/analysis/analysis.json` and `analysis.md`.
+- All configuration metrics: `outputs/schema3-validation/analysis/all_config_metrics.csv`; per-version tables: `analysis/strategies/`.
+
+Docker stopped during execution. After restoring the existing database, validated records were reused and pending configurations were retried. The append-only ledger retains connection-timeout attempts; the full audit uses each configuration's latest record, all of which passed. No data or legacy source was removed.
+
+Local verification: 650 tests passed (18 deselected), static and type checks passed, and wheel/source-distribution builds succeeded. These are local results, not a claim that remote PR checks have run.
+
+Parity establishes agreement with the retained implementation under the agreed simulation model; exchange execution approximations documented in the validation protocol still apply.
