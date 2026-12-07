@@ -1,0 +1,84 @@
+"""Scientific grid coverage and normalization of historical runtime inputs."""
+
+import json
+from itertools import product
+from pathlib import Path
+
+import pytest
+import yaml
+
+from report_jobs.audit_research_scope import normalize, original_request, portable, semantic_digest
+from report_jobs.validation_state import file_digest
+from settings import load_config, read_yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_v5_common_grid_covers_all_1800_legacy_combinations() -> None:
+    actual = []
+    for path in (ROOT / "backtest_configs/rsi_macd/v5").glob("*.yaml"):
+        values = read_yaml(path)
+        params = values["strategy_parameters"]
+        if params.get("directional_protection") is not None:
+            continue
+        actual.append(
+            (
+                values["leverage"],
+                str(values["stop_loss_pct"]),
+                None if values["take_profit_pct"] is None else str(values["take_profit_pct"]),
+                params["reentry_lock"],
+            )
+        )
+    expected = set(
+        product(
+            range(1, 6),
+            map(str, range(2, 11)),
+            (None, *map(str, range(4, 21, 2))),
+            ("none", "short_only", "long_only", "both"),
+        )
+    )
+    assert len(actual) == len(set(actual)) == 1800
+    assert set(actual) == expected
+
+
+def test_normalization_preserves_allocation_and_rejects_retired_prototype() -> None:
+    config = load_config(
+        ROOT / "backtest_configs/bollinger_mr/v1/fut_ls_2x.yaml", defaults_path=None
+    )
+    schedule = json.loads((ROOT / "config/funding/btcusdt_2024_2026.json").read_bytes())
+    profile = read_yaml(ROOT / "config/binance_taker.yaml")
+    values = config.model_dump(mode="json") | {"allocation_pct": "50"}
+    normalized = normalize(values, schedule, profile)
+    assert normalized.allocation_pct == 50 and normalized.warmup_bars == 100
+    values["strategy_parameters"] = dict(values["strategy_parameters"]) | {
+        "short_entry_cost_filter": True
+    }
+    with pytest.raises(ValueError):
+        normalize(values, schedule, profile)
+
+
+def test_matched_sizing_is_not_misclassified_as_missing() -> None:
+    config = load_config(
+        ROOT / "backtest_configs/bollinger_mr/v5/fut_ls_2x_ssl8.yaml", defaults_path=None
+    )
+    from strategies.base import ConfigTransformer
+    from strategies.registry import create_strategy
+
+    strategy = create_strategy(config)
+    assert isinstance(strategy, ConfigTransformer)
+    effective = strategy.effective_config(config)
+    assert effective.allocation_pct != config.allocation_pct
+    assert semantic_digest(config) == semantic_digest(effective)
+
+
+def test_bounded_request_reader_and_portable_schedule(tmp_path: Path) -> None:
+    config = load_config(
+        ROOT / "backtest_configs/rsi_macd/v5/fut_ls_2x_sl4.yaml", defaults_path=None
+    )
+    path = tmp_path / "legacy.json"
+    values = config.model_dump(mode="json")
+    path.write_text(json.dumps({"request": values, "trades": [0] * 400000}))
+    assert original_request(path) == values
+    portable_values = portable(config, file_digest(ROOT / "config/funding/btcusdt_2024_2026.json"))
+    assert portable_values["expected_funding_times"] is None
+    assert len(yaml.safe_dump(portable_values)) < 10000

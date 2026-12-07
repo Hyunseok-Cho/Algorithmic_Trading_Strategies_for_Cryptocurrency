@@ -1,0 +1,42 @@
+allocation_pct: '100'
+base_currency: USDT
+close_open_position_at_end: true
+direction_mode: long_short
+end_time: '2026-11-01T00:00:00Z'
+exchange: binance
+execution_rule: next_bar_open
+expected_funding_times: null
+fee_rate_close: '0.0005'
+fee_rate_open: '0.0005'
+funding_mode: strict
+funding_schedule:
+  path: ../../../config/funding/btcusdt_2024_2026.json
+  sha256: 538ec6c5a8da67c63838b79f7e76619a3f4d743c33e76a5497182cc876c0b4c4
+funding_schedule_source: null
+initial_capital: '1000'
+leverage: 1
+liquidation_fee_rate: '0.005'
+maintenance_margin_rate: '0.005'
+margin_mode: isolated
+market_type: perpetual
+position_mode: one_way
+position_sizing: equity_percent
+risk_free_rate_annual: '0'
+slippage_bps: '5'
+start_time: '2024-01-01T00:00:00Z'
+stop_loss_pct: '4'
+strategy_id: rsi_macd
+strategy_parameters:
+  directional_protection: null
+  fast: 12
+  lower: '38'
+  reentry_lock: none
+  rsi_period: 14
+  signal: 9
+  slow: 26
+  upper: '70'
+strategy_version: v5
+symbol: BTC/USDT:USDT
+take_profit_pct: '10'
+timeframe: 1h
+warmup_bars: 100
